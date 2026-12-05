@@ -26,9 +26,9 @@
       "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
-    "plugins": [
-      "expo-router",
-      "expo-font"
-    ]
+    "experiments": {
+      "baseUrl": "/KalaZ-aha"
+    },
+    "plugins": ["expo-router", "expo-font"]
   }
 }
