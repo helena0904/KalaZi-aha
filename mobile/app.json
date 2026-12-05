@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "mobile",
@@ -6,6 +7,9 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "experiments": {
+      "baseUrl": "/KalaZi-aha"
+    },
     "ios": {
       "supportsTablet": true
     },
