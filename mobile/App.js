@@ -1,7 +1,6 @@
-
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Alert,
+  Modal,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -10,54 +9,28 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  Linking,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 
-// ======================================================
-// KALEZIAH — HER VOICE
-// Her Voice. Her Safety. Our Protection.
-// Frontend demonstration
-// ======================================================
-
 const PURPLE = '#7041A6';
-const LIGHT = '#F2EBFA';
-const DARK = '#241B2F';
-const GREY = '#77717E';
-const GREEN = '#21865B';
-const RED = '#C34444';
-const ORANGE = '#C17A22';
+const DARK = '#241833';
+const MUTED = '#766D80';
+const BG = '#F7F4FA';
+const BORDER = '#E8E0EF';
+const WHITE = '#FFFFFF';
 
-const TYPES = ['Comment', 'DM', 'Profile', 'Other'];
-
-const PLATFORMS = [
-  'Instagram', 'TikTok', 'Facebook', 'X',
-  'YouTube', 'Telegram', 'Other',
+const TABS = [
+  { key: 'home', label: 'Home', icon: '⌂' },
+  { key: 'report', label: 'Report', icon: '＋' },
+  { key: 'incidents', label: 'Incidents', icon: '▤' },
+  { key: 'shield', label: 'Shield', icon: '◇' },
+  { key: 'wall', label: 'Wall', icon: '◎' },
 ];
 
-const CATEGORIES = [
-  'Harassment',
-  'Misogyny',
-  'Threats',
-  'Hate speech',
-  'Impersonation',
-  'Sexual harassment',
-  'Victim-blaming',
-  'Other',
-];
-
-const LANGUAGES = [
-  'English', 'Amharic', 'Oromo',
-  'Tigrinya', 'Other', 'Unknown',
-];
-
-const TRANSITIONS = {
-  Submitted: ['Pending Review', 'Withdrawn'],
+const ALLOWED_TRANSITIONS = {
+  Submitted: ['Pending Review'],
   'Pending Review': ['Under Review', 'Withdrawn'],
-  'Under Review': [
-    'Validated', 'Rejected', 'Needs Context',
-    'Escalated', 'Withdrawn',
-  ],
+  'Under Review': ['Validated', 'Rejected', 'Needs Context', 'Escalated'],
   'Needs Context': ['Under Review', 'Withdrawn'],
   Escalated: ['Validated', 'Rejected', 'Needs Context'],
   Validated: ['Appealed', 'Reconsideration', 'Expired'],
@@ -69,2538 +42,2873 @@ const TRANSITIONS = {
 };
 
 const makeId = (prefix) =>
-  `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-
-const timestamp = () => new Date().toISOString();
-
-const demoIncident = () => ({
-  id: 'DEMO-INC-001',
-  type: 'Comment',
-  platform: 'Instagram',
-  username: 'demo_account_private',
-  profileUrl: '',
-  content: 'Fictional harmful comment used for demonstration.',
-  category: 'Harassment',
-  language: 'English',
-  submittedAt: timestamp(),
-  reporterId: 'DEMO-MEMBER',
-  evidence: [],
-  originalUrl: '',
-  context: 'Fictional demonstration record.',
-  relevantDate: '',
-  explanation: 'Demo record only.',
-  aiAssessment: {
-    label: 'Not connected',
-    category: 'Not assessed',
-    severity: 'Not assessed',
-  },
-  status: 'Pending Review',
-  assignedModerator: null,
-  decision: null,
-  audit: [
-    {
-      status: 'Submitted',
-      at: timestamp(),
-      actor: 'Demo system',
-      reason: 'Fictional demonstration record created.',
-    },
-    {
-      status: 'Pending Review',
-      at: timestamp(),
-      actor: 'Demo system',
-      reason: 'Awaiting review.',
-    },
-  ],
-  demo: true,
-});
-
-export default function App() {
-  // ----------------------------------------------------
-  // APP AND ACCOUNT STATE
-  // ----------------------------------------------------
-
-  const [screen, setScreen] = useState('welcome');
-  const [activeTab, setActiveTab] = useState('Home');
-
-  const [users, setUsers] = useState([]);
-  const [currentUser, setCurrentUser] = useState(null);
-  const [isGuest, setIsGuest] = useState(false);
-  const [demoModerator, setDemoModerator] = useState(false);
-
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-
-  // ----------------------------------------------------
-  // INCIDENT STATE
-  // ----------------------------------------------------
-
-  const [incidents, setIncidents] = useState([demoIncident()]);
-  const [selectedIncidentId, setSelectedIncidentId] = useState(null);
-
-  const [submissionType, setSubmissionType] = useState('Comment');
-  const [platform, setPlatform] = useState('Instagram');
-  const [username, setUsername] = useState('');
-  const [profileUrl, setProfileUrl] = useState('');
-  const [content, setContent] = useState('');
-  const [category, setCategory] = useState('Harassment');
-  const [language, setLanguage] = useState('English');
-  const [originalUrl, setOriginalUrl] = useState('');
-  const [context, setContext] = useState('');
-  const [relevantDate, setRelevantDate] = useState('');
-  const [explanation, setExplanation] = useState('');
-  const [evidence, setEvidence] = useState([]);
-  const [consent, setConsent] = useState(false);
-
-  // ----------------------------------------------------
-  // MODERATION STATE
-  // ----------------------------------------------------
-
-  const [decisionReason, setDecisionReason] = useState('');
-  const [decisionCategory, setDecisionCategory] = useState('Harassment');
-  const [moderatorNotes, setModeratorNotes] = useState('');
-
-  // ----------------------------------------------------
-  // APPEAL STATE
-  // ----------------------------------------------------
-
-  const [appeals, setAppeals] = useState([]);
-  const [appealIncidentId, setAppealIncidentId] = useState('');
-  const [appealReason, setAppealReason] = useState('');
-  const [appealEvidence, setAppealEvidence] = useState([]);
-
-  // Demonstration-only anonymized Wall examples
-  const wallExamples = [
-    {
-      id: 'WALL-01',
-      category: 'Harassment',
-      platform: 'Instagram',
-      description: 'Fictional example of an anonymized safety trend.',
-    },
-    {
-      id: 'WALL-02',
-      category: 'Impersonation',
-      platform: 'TikTok',
-      description: 'Fictional example of an anonymized safety trend.',
-    },
-  ];
-
-  const isModerator = Boolean(currentUser && demoModerator);
-
-  const selectedIncident = incidents.find(
-    (item) => item.id === selectedIncidentId
-  );
-
-  // ----------------------------------------------------
-  // NAVIGATION
-  // ----------------------------------------------------
-
-  const notify = (title, message) =>
-    Alert.alert(title, message);
-
-  const navigate = (next) => {
-    setScreen(next);
-    setActiveTab(next.charAt(0).toUpperCase() + next.slice(1));
-  };
-
-  const goTab = (tab) => {
-    const protectedTabs = [
-      'Report', 'Incidents', 'Appeals', 'Review', 'Account',
-    ];
-
-    if (!currentUser && protectedTabs.includes(tab)) {
-      Alert.alert(
-        'Account required',
-        'Create an account or log in to use this feature.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Log in', onPress: () => setScreen('login') },
-          { text: 'Sign up', onPress: () => setScreen('signup') },
-        ]
-      );
-      return;
-    }
-
-    if (tab === 'Review' && !isModerator) {
-      return notify(
-        'Access restricted',
-        'Enable the demonstration moderator workspace from your account screen.'
-      );
-    }
-
-    navigate(tab.toLowerCase());
-  };
-
-  // ----------------------------------------------------
-  // ACCOUNT FUNCTIONS
-  // ----------------------------------------------------
-
-  const continueAsGuest = () => {
-    setCurrentUser(null);
-    setIsGuest(true);
-    setDemoModerator(false);
-    navigate('home');
-  };
-
-  const handleSignup = () => {
-    if (!name.trim() || !email.trim() || !password.trim()) {
-      return notify('Missing information', 'Complete all fields.');
-    }
-
-    if (password.length < 6) {
-      return notify('Password too short', 'Use at least 6 characters.');
-    }
-
-    const normalizedEmail = email.trim().toLowerCase();
-
-    if (users.some((user) => user.email === normalizedEmail)) {
-      return notify('Account exists', 'This email is already registered.');
-    }
-
-    const user = {
-      id: makeId('MEMBER'),
-      name: name.trim(),
-      email: normalizedEmail,
-    };
-
-    setUsers((previous) => [
-      ...previous,
-      { ...user, password },
-    ]);
-
-    setCurrentUser(user);
-    setIsGuest(false);
-    setDemoModerator(false);
-
-    setName('');
-    setEmail('');
-    setPassword('');
-
-    navigate('home');
-    notify('Welcome to Kaleziah', 'Your prototype account has been created.');
-  };
-
-  const handleLogin = () => {
-    const found = users.find(
-      (user) =>
-        user.email === loginEmail.trim().toLowerCase() &&
-        user.password === loginPassword
-    );
-
-    if (!found) {
-      return notify(
-        'Login unsuccessful',
-        'Account not found. Prototype accounts exist only during this app session.'
-      );
-    }
-
-    setCurrentUser({
-      id: found.id,
-      name: found.name,
-      email: found.email,
-    });
-
-    setIsGuest(false);
-    setDemoModerator(false);
-    setLoginEmail('');
-    setLoginPassword('');
-
-    navigate('home');
-  };
-
-  const logout = () => {
-    setCurrentUser(null);
-    setIsGuest(false);
-    setDemoModerator(false);
-    setScreen('welcome');
-    setActiveTab('Home');
-  };
-
-  // ----------------------------------------------------
-  // EVIDENCE UPLOAD INTERFACE
-  // ----------------------------------------------------
-
-  const pickEvidence = async (forAppeal = false) => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['image/*', 'application/pdf'],
-        multiple: true,
-        copyToCacheDirectory: true,
-      });
-
-      if (!result.canceled && result.assets?.length) {
-        if (forAppeal) {
-          setAppealEvidence((previous) => [
-            ...previous,
-            ...result.assets,
-          ]);
-        } else {
-          setEvidence((previous) => [
-            ...previous,
-            ...result.assets,
-          ]);
-        }
-      }
-    } catch {
-      notify('Evidence error', 'Could not select the file.');
-    }
-  };
-
-  // ----------------------------------------------------
-  // INCIDENT SUBMISSION
-  // ----------------------------------------------------
-
-  const resetIncidentForm = () => {
-    setSubmissionType('Comment');
-    setPlatform('Instagram');
-    setUsername('');
-    setProfileUrl('');
-    setContent('');
-    setCategory('Harassment');
-    setLanguage('English');
-    setOriginalUrl('');
-    setContext('');
-    setRelevantDate('');
-    setExplanation('');
-    setEvidence([]);
-    setConsent(false);
-  };
-
-  const submitIncident = () => {
-    if (!currentUser) {
-      return notify('Account required', 'Please log in first.');
-    }
-
-    if (!username.trim() || !content.trim()) {
-      return notify(
-        'Required information',
-        'Enter the account username and submitted content or reference.'
-      );
-    }
-
-    if (!consent) {
-      return notify(
-        'Consent required',
-        'Please read and accept the submission consent.'
-      );
-    }
-
-    const submittedAt = timestamp();
-    const id = makeId('INC');
-
-    const incident = {
-      id,
-      type: submissionType,
-      platform,
-      username: username.trim().replace(/^@/, ''),
-      profileUrl: profileUrl.trim(),
-      content: content.trim(),
-      category,
-      language,
-      submittedAt,
-      reporterId: currentUser.id,
-      reporterName: currentUser.name,
-      evidence: evidence.map((file) => ({
-        name: file.name,
-        uri: file.uri,
-        mimeType: file.mimeType || '',
-      })),
-      originalUrl: originalUrl.trim(),
-      context: context.trim(),
-      relevantDate: relevantDate.trim(),
-      explanation: explanation.trim(),
-      consent: {
-        accepted: true,
-        acceptedAt: submittedAt,
-      },
-      aiAssessment: {
-        label: 'Not connected',
-        category: 'Not assessed',
-        severity: 'Not assessed',
-      },
-      status: 'Pending Review',
-      assignedModerator: null,
-      decision: null,
-      audit: [
-        {
-          status: 'Submitted',
-          at: submittedAt,
-          actor: currentUser.id,
-          reason: 'Incident voluntarily submitted by member.',
-        },
-        {
-          status: 'Pending Review',
-          at: submittedAt,
-          actor: 'Prototype system',
-          reason:
-            'Required fields checked. Duplicate detection and AI classification are not connected.',
-        },
-      ],
-      demo: false,
-    };
-
-    setIncidents((previous) => [incident, ...previous]);
-
-    resetIncidentForm();
-    setSelectedIncidentId(id);
-    navigate('incidents');
-
-    notify(
-      'Incident received',
-      `Your Incident Card ${id} has been created and placed in the review queue. Submission does not guarantee validation.`
-    );
-  };
-
-  // ----------------------------------------------------
-  // STATUS TRANSITIONS AND AUDIT HISTORY
-  // ----------------------------------------------------
-
-  const changeStatus = (
-    incidentId,
-    nextStatus,
-    reason,
-    extra = {}
-  ) => {
-    const incident = incidents.find(
-      (item) => item.id === incidentId
-    );
-
-    if (!incident) {
-      return notify('Incident not found', 'This incident is unavailable.');
-    }
-
-    const allowed = TRANSITIONS[incident.status] || [];
-
-    if (!allowed.includes(nextStatus)) {
-      return notify(
-        'Invalid status transition',
-        `${incident.status} cannot move directly to ${nextStatus}.`
-      );
-    }
-
-    // Reporters may appeal their own eligible decisions.
-    const isOwnAppeal =
-      nextStatus === 'Appealed' &&
-      incident.reporterId === currentUser?.id;
-
-    if (
-      !isModerator &&
-      nextStatus !== 'Withdrawn' &&
-      !isOwnAppeal
-    ) {
-      return notify(
-        'Permission required',
-        'You do not have permission to make this change.'
-      );
-    }
-
-    const changedAt = timestamp();
-
-    setIncidents((previous) =>
-      previous.map((item) => {
-        if (item.id !== incidentId) return item;
-
-        return {
-          ...item,
-          ...extra,
-          status: nextStatus,
-          audit: [
-            ...(item.audit || []),
-            {
-              status: nextStatus,
-              at: changedAt,
-              actor: currentUser?.id || 'Prototype system',
-              reason: reason || 'Status updated.',
-            },
-          ],
-        };
-      })
-    );
-
-    return true;
-  };
-
-  // ----------------------------------------------------
-  // MODERATOR ASSIGNMENT
-  // ----------------------------------------------------
-
-  const assignToModerator = (incident) => {
-    if (!isModerator) {
-      return notify('Access restricted', 'Moderator access is required.');
-    }
-
-    if (incident.reporterId === currentUser.id) {
-      return notify(
-        'Conflict of interest',
-        'A reporter cannot review their own report.'
-      );
-    }
-
-    if (
-      incident.assignedModerator &&
-      incident.assignedModerator !== currentUser.id
-    ) {
-      return notify(
-        'Already assigned',
-        'This incident is assigned to another moderator.'
-      );
-    }
-
-    if (
-      !['Pending Review', 'Needs Context'].includes(incident.status)
-    ) {
-      return notify(
-        'Assignment unavailable',
-        'This incident is not ready for assignment.'
-      );
-    }
-
-    const changedAt = timestamp();
-
-    setIncidents((previous) =>
-      previous.map((item) =>
-        item.id === incident.id
-          ? {
-              ...item,
-              assignedModerator: currentUser.id,
-              status: 'Under Review',
-              audit: [
-                ...item.audit,
-                {
-                  status: 'Under Review',
-                  at: changedAt,
-                  actor: currentUser.id,
-                  reason: 'Assigned to moderator and review started.',
-                },
-              ],
-            }
-          : item
-      )
-    );
-
-    notify('Assigned', 'Incident assigned to your demo moderator account.');
-  };
-
-  // ----------------------------------------------------
-  // MODERATOR DECISIONS
-  // ----------------------------------------------------
-
-  const decideIncident = (incident, outcome) => {
-    if (!decisionReason.trim()) {
-      return notify(
-        'Decision reason required',
-        'Enter a reason for this decision.'
-      );
-    }
-
-    if (incident.assignedModerator !== currentUser?.id) {
-      return notify(
-        'Not assigned',
-        'Assign this incident to yourself before deciding.'
-      );
-    }
-
-    if (incident.reporterId === currentUser?.id) {
-      return notify(
-        'Conflict of interest',
-        'You cannot review your own submission.'
-      );
-    }
-
-    if (!(TRANSITIONS[incident.status] || []).includes(outcome)) {
-      return notify(
-        'Invalid decision',
-        'This outcome is not allowed from the current status.'
-      );
-    }
-
-    const decidedAt = timestamp();
-
-    const result = changeStatus(
-      incident.id,
-      outcome,
-      decisionReason.trim(),
-      {
-        decision: {
-          outcome,
-          reason: decisionReason.trim(),
-          moderatorId: currentUser.id,
-          decidedAt,
-          policyCategory: decisionCategory,
-          notes: moderatorNotes.trim(),
-        },
-      }
-    );
-
-    if (result) {
-      setDecisionReason('');
-      setModeratorNotes('');
-      notify('Decision recorded', `Incident status: ${outcome}.`);
-    }
-  };
-
-  // ----------------------------------------------------
-  // APPEALS
-  // ----------------------------------------------------
-
-  const submitAppeal = () => {
-    if (!currentUser) {
-      return notify('Account required', 'Log in to submit an appeal.');
-    }
-
-    const incident = incidents.find(
-      (item) => item.id === appealIncidentId
-    );
-
-    if (!incident || !appealReason.trim()) {
-      return notify(
-        'Missing information',
-        'Select an incident and explain your appeal.'
-      );
-    }
-
-    if (incident.reporterId !== currentUser.id) {
-      return notify(
-        'Not eligible',
-        'Only the original reporter can submit an appeal through this prototype.'
-      );
-    }
-
-    if (!['Validated', 'Rejected'].includes(incident.status)) {
-      return notify(
-        'Appeal unavailable',
-        'This incident is not currently eligible for an appeal.'
-      );
-    }
-
-    const appealId = makeId('APP');
-    const submittedAt = timestamp();
-
-    const appeal = {
-      id: appealId,
-      incidentId: incident.id,
-      reporterId: currentUser.id,
-      reason: appealReason.trim(),
-      evidence: appealEvidence.map((file) => ({
-        name: file.name,
-        uri: file.uri,
-      })),
-      status: 'Submitted',
-      submittedAt,
-      outcome: null,
-      audit: [
-        {
-          status: 'Submitted',
-          at: submittedAt,
-          actor: currentUser.id,
-          reason: 'Appeal submitted.',
-        },
-      ],
-    };
-
-    const result = changeStatus(
-      incident.id,
-      'Appealed',
-      'Reporter submitted an appeal.'
-    );
-
-    if (!result) return;
-
-    setAppeals((previous) => [appeal, ...previous]);
-
-    setAppealReason('');
-    setAppealIncidentId('');
-    setAppealEvidence([]);
-
-    navigate('appeals');
-    notify('Appeal submitted', 'Your appeal has been recorded.');
-  };
-
-  const decideAppeal = (appeal, outcome) => {
-    if (!isModerator) {
-      return notify('Access restricted', 'Moderator access is required.');
-    }
-
-    const incident = incidents.find(
-      (item) => item.id === appeal.incidentId
-    );
-
-    if (!incident) {
-      return notify('Incident unavailable', 'Linked incident not found.');
-    }
-
-    if (incident.decision?.moderatorId === currentUser.id) {
-      return notify(
-        'Independent review required',
-        'Where practical, the appeal should be reviewed by a different moderator.'
-      );
-    }
-
-    const decidedAt = timestamp();
-
-    let nextIncidentStatus = 'Reconsideration';
-
-    if (outcome === 'Validation withdrawn') {
-      nextIncidentStatus = 'Rejected';
-    } else if (outcome === 'Additional context requested') {
-      nextIncidentStatus = 'Needs Context';
-    }
-
-    if (
-      !(TRANSITIONS[incident.status] || []).includes(nextIncidentStatus)
-    ) {
-      return notify(
-        'Transition unavailable',
-        'This appeal outcome cannot be applied from the current incident status.'
-      );
-    }
-
-    const result = changeStatus(
-      incident.id,
-      nextIncidentStatus,
-      `Appeal outcome: ${outcome}`
-    );
-
-    if (!result) return;
-
-    setAppeals((previous) =>
-      previous.map((item) =>
-        item.id === appeal.id
-          ? {
-              ...item,
-              status: 'Decided',
-              outcome,
-              decidedAt,
-              reviewerId: currentUser.id,
-              audit: [
-                ...item.audit,
-                {
-                  status: 'Decided',
-                  at: decidedAt,
-                  actor: currentUser.id,
-                  reason: outcome,
-                },
-              ],
-            }
-          : item
-      )
-    );
-
-    notify('Appeal decision recorded', outcome);
-  };
-
-  // ----------------------------------------------------
-  // COMMUNITY SAFETY SIGNALS
-  // ----------------------------------------------------
-
-  const getActiveSignals = () => {
-    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-
-    return incidents
-      .filter((item) => {
-        if (item.status !== 'Validated' || !item.decision) {
-          return false;
-        }
-
-        if (!item.category || !item.platform) return false;
-
-        const submitted = new Date(item.submittedAt).getTime();
-
-        return (
-          Number.isFinite(submitted) &&
-          submitted >= cutoff
-        );
-      })
-      .map((item) => ({
-        id: `SIGNAL-${item.id}`,
-        category: item.category,
-        platform: item.platform,
-        validationStatus: 'Validated',
-        createdAt: item.decision.decidedAt,
-        reviewDate: new Date(
-          new Date(item.decision.decidedAt).getTime() +
-          30 * 24 * 60 * 60 * 1000
-        ).toLocaleDateString(),
-      }));
-  };
-
-  // ----------------------------------------------------
-  // LINK OPENING
-  // ----------------------------------------------------
-
-  const openOriginalLink = async (url) => {
-    if (!url || !/^https?:\/\//i.test(url)) {
-      return notify('Link unavailable', 'No valid URL was provided.');
-    }
-
-    try {
-      await Linking.openURL(url);
-    } catch {
-      notify('Could not open link', 'Please check the URL.');
-    }
-  };
-
-  // ====================================================
-  // REUSABLE COMPONENTS
-  // ====================================================
-
-  const Button = ({
-    title,
-    onPress,
-    secondary = false,
-    danger = false,
-    disabled = false,
-  }) => (
+  `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random()
+    .toString(36)
+    .slice(2, 6)
+    .toUpperCase()}`;
+
+const nowLabel = () => new Date().toLocaleString();
+
+function AppButton({
+  title,
+  onPress,
+  secondary = false,
+  disabled = false,
+  small = false,
+  style,
+}) {
+  return (
     <TouchableOpacity
-      activeOpacity={0.8}
+      activeOpacity={0.82}
       disabled={disabled}
       onPress={onPress}
       style={[
         styles.button,
-        secondary && styles.secondaryButton,
-        danger && styles.dangerButton,
-        disabled && styles.disabledButton,
+        secondary && styles.buttonSecondary,
+        disabled && styles.buttonDisabled,
+        small && styles.buttonSmall,
+        style,
       ]}
     >
       <Text
         style={[
           styles.buttonText,
-          secondary && styles.secondaryButtonText,
+          secondary && styles.buttonTextSecondary,
+          disabled && styles.buttonTextDisabled,
+          small && styles.buttonTextSmall,
         ]}
       >
         {title}
       </Text>
     </TouchableOpacity>
   );
+}
 
-  const Field = ({
-    label,
-    value,
-    onChangeText,
-    placeholder,
-    multiline = false,
-    secureTextEntry = false,
-    keyboardType = 'default',
-  }) => (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+function Chip({ label, selected, onPress, compact = false }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.8}
+      style={[
+        styles.chip,
+        selected && styles.chipSelected,
+        compact && styles.chipCompact,
+      ]}
+    >
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  multiline = false,
+  keyboardType,
+  autoCapitalize = 'sentences',
+}) {
+  return (
+    <View style={styles.fieldWrap}>
+      <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
-        style={[styles.input, multiline && styles.multiline]}
         value={value}
         onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor="#A59EAA"
+        placeholder={placeholder || ''}
+        placeholderTextColor="#A49AAA"
         multiline={multiline}
-        secureTextEntry={secureTextEntry}
         keyboardType={keyboardType}
-        autoCapitalize={
-          keyboardType === 'email-address' ? 'none' : 'sentences'
-        }
+        autoCapitalize={autoCapitalize}
+        style={[styles.input, multiline && styles.inputMultiline]}
       />
     </View>
   );
+}
 
-  const Select = ({ label, options, value, onChange }) => (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.chips}>
-        {options.map((option) => (
-          <TouchableOpacity
-            key={option}
-            onPress={() => onChange(option)}
-            style={[
-              styles.chip,
-              value === option && styles.selectedChip,
-            ]}
-          >
-            <Text
-              style={[
-                styles.chipText,
-                value === option && styles.selectedChipText,
-              ]}
-            >
-              {option}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-    </View>
-  );
-
-  const Card = ({ children }) => (
-    <View style={styles.card}>{children}</View>
-  );
-
-  const Header = ({ title, subtitle }) => (
-    <View style={styles.header}>
-      <Text style={styles.headerTitle}>{title}</Text>
+function SectionTitle({ title, subtitle }) {
+  return (
+    <View style={styles.sectionTitleWrap}>
+      <Text style={styles.sectionTitle}>{title}</Text>
       {!!subtitle && (
-        <Text style={styles.headerSubtitle}>{subtitle}</Text>
+        <Text style={styles.sectionSubtitle}>{subtitle}</Text>
       )}
     </View>
   );
+}
 
-  const Status = ({ value }) => {
-    const color =
-      value === 'Validated' ? GREEN :
-      ['Rejected', 'Withdrawn'].includes(value) ? RED :
-      value === 'Escalated' ? PURPLE : ORANGE;
+function StatusPill({ status }) {
+  const tone =
+    status === 'Validated'
+      ? 'green'
+      : status === 'Rejected' ||
+          status === 'Withdrawn' ||
+          status === 'Expired'
+        ? 'grey'
+        : status === 'Escalated'
+          ? 'orange'
+          : 'purple';
 
-    return (
-      <View style={[styles.status, { backgroundColor: `${color}18` }]}>
-        <Text style={[styles.statusText, { color }]}>{value}</Text>
+  return (
+    <View style={[styles.statusPill, styles[`status_${tone}`]]}>
+      <Text style={[styles.statusText, styles[`statusText_${tone}`]]}>
+        {status}
+      </Text>
+    </View>
+  );
+}
+
+function IncidentCard({ incident, onPress, compact = false }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      style={styles.incidentCard}
+    >
+      <View style={styles.rowBetween}>
+        <Text style={styles.cardEyebrow}>{incident.id}</Text>
+        <StatusPill status={incident.status} />
       </View>
+
+      <Text style={styles.incidentHeading}>
+        {incident.category || 'Incident report'} · {incident.submissionType}
+      </Text>
+
+      <Text
+        numberOfLines={compact ? 2 : 3}
+        style={styles.incidentExcerpt}
+      >
+        {incident.content}
+      </Text>
+
+      <View style={styles.rowBetween}>
+        <Text style={styles.cardMeta}>
+          {incident.platform || 'Platform not specified'}
+        </Text>
+        <Text style={styles.cardMeta}>{incident.submittedAt}</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+export default function App() {
+  // The prototype opens in guest mode.
+  const [user, setUser] = useState(null);
+  const [activeTab, setActiveTab] = useState('home');
+
+  const [authScreen, setAuthScreen] = useState(null);
+  const [pendingTab, setPendingTab] = useState(null);
+  const [loginPrompt, setLoginPrompt] = useState(false);
+  const [notice, setNotice] = useState(null);
+
+  const [isDemoModerator, setIsDemoModerator] = useState(false);
+
+  const [incidents, setIncidents] = useState([]);
+  const [appeals, setAppeals] = useState([]);
+
+  const [selectedIncidentId, setSelectedIncidentId] = useState(null);
+  const [appealReason, setAppealReason] = useState('');
+  const [decisionReason, setDecisionReason] = useState('');
+
+  const [decisionTarget, setDecisionTarget] = useState('Validated');
+  const [appealOutcome, setAppealOutcome] = useState('upheld');
+  const [modifiedAppealStatus, setModifiedAppealStatus] =
+    useState('Validated');
+
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+
+  const [report, setReport] = useState({
+    submissionType: 'Comment',
+    content: '',
+    platform: '',
+    category: 'Harassment',
+    language: 'English',
+    username: '',
+    originalUrl: '',
+    context: '',
+    relevantDate: '',
+    explanation: '',
+  });
+
+  const [evidence, setEvidence] = useState([]);
+  const [consent, setConsent] = useState(false);
+
+  const selectedIncident = useMemo(
+    () =>
+      incidents.find((item) => item.id === selectedIncidentId) || null,
+    [incidents, selectedIncidentId]
+  );
+
+  const myIncidents = useMemo(
+    () =>
+      user
+        ? incidents.filter((item) => item.reporterId === user.id)
+        : [],
+    [incidents, user]
+  );
+
+  const showNotice = (title, message, actionLabel, action) => {
+    setNotice({ title, message, actionLabel, action });
+  };
+
+  // IMPORTANT: Guest users receive a login prompt instead
+  // of having the Report or Incidents buttons do nothing.
+  const handleTabPress = (tab) => {
+    if ((tab === 'report' || tab === 'incidents') && !user) {
+      setPendingTab(tab);
+      setLoginPrompt(true);
+      return;
+    }
+
+    setSelectedIncidentId(null);
+    setActiveTab(tab);
+  };
+
+  const openLogin = () => {
+    setLoginPrompt(false);
+    setAuthScreen('login');
+  };
+
+  const openRegister = () => {
+    setLoginPrompt(false);
+    setAuthScreen('register');
+  };
+
+  const completeAuth = () => {
+    if (
+      !authEmail.trim() ||
+      !authPassword.trim() ||
+      (authScreen === 'register' && !authName.trim())
+    ) {
+      showNotice(
+        'Missing information',
+        'Please complete the required fields.'
+      );
+      return;
+    }
+
+    const displayName =
+      authName.trim() || authEmail.split('@')[0] || 'Member';
+
+    setUser({
+      id: makeId('MEMBER'),
+      name: displayName,
+      email: authEmail.trim(),
+    });
+
+    setIsDemoModerator(false);
+    setAuthScreen(null);
+
+    // After authentication, open the screen the guest originally selected.
+    setActiveTab(pendingTab || 'home');
+    setPendingTab(null);
+
+    setAuthName('');
+    setAuthEmail('');
+    setAuthPassword('');
+
+    showNotice(
+      'Welcome to Kaleziah',
+      'You are signed in to this local prototype. Account details are not stored on a server.'
     );
   };
 
-  const ConsentPanel = () => (
-    <Card>
-      <Text style={styles.cardTitle}>Submission consent</Text>
-      <Text style={styles.bodyText}>
-        Before submitting, please understand:
-      </Text>
-      <Text style={styles.bodyText}>
-        • Submitted content will be processed for review.
-      </Text>
-      <Text style={styles.bodyText}>
-        • Authorized moderators may access relevant evidence.
-      </Text>
-      <Text style={styles.bodyText}>
-        • Private evidence will not automatically appear on the Community Wall.
-      </Text>
-      <Text style={styles.bodyText}>
-        • Validated incidents may contribute to limited privacy-preserving
-        community safety signals under policy.
-      </Text>
-      <Text style={styles.bodyText}>
-        • Submission does not guarantee validation.
-      </Text>
+  const signOut = () => {
+    setUser(null);
+    setIsDemoModerator(false);
+    setActiveTab('home');
+    setSelectedIncidentId(null);
+    setAuthScreen(null);
 
-      <TouchableOpacity
-        style={styles.consentRow}
-        onPress={() => setConsent((previous) => !previous)}
-      >
-        <Text style={styles.consentBox}>{consent ? '☑' : '☐'}</Text>
-        <Text style={styles.bodyText}>
-          I have read and agree to the submission consent above.
+    showNotice(
+      'Signed out',
+      'You are now browsing as a guest.'
+    );
+  };
+
+  const updateReport = (field, value) =>
+    setReport((current) => ({
+      ...current,
+      [field]: value,
+    }));
+
+  const pickEvidence = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        copyToCacheDirectory: true,
+        multiple: true,
+      });
+
+      if (result.canceled) return;
+
+      const picked =
+        result.assets || (result.type === 'success' ? [result] : []);
+
+      if (!picked.length) return;
+
+      setEvidence((current) => [
+        ...current,
+        ...picked.map((file) => ({
+          name: file.name || 'Selected evidence',
+          uri: file.uri,
+          mimeType: file.mimeType || null,
+          size: file.size || null,
+        })),
+      ]);
+    } catch (error) {
+      showNotice(
+        'Could not select file',
+        'Please try choosing the evidence file again.'
+      );
+    }
+  };
+
+  const submitIncident = () => {
+    if (!user) {
+      setPendingTab('report');
+      setLoginPrompt(true);
+      return;
+    }
+
+    if (!report.content.trim() || !report.platform.trim()) {
+      showNotice(
+        'Complete the required fields',
+        'Please add the content or reference and the platform before submitting.'
+      );
+      return;
+    }
+
+    if (!consent) {
+      showNotice(
+        'Consent required',
+        'Please read and accept the submission consent before continuing.'
+      );
+      return;
+    }
+
+    const incidentId = makeId('INC');
+    const submittedAt = nowLabel();
+
+    const incident = {
+      id: incidentId,
+      submissionType: report.submissionType,
+      content: report.content.trim(),
+      platform: report.platform.trim(),
+      category: report.category,
+      language: report.language,
+      username: report.username.trim(),
+      originalUrl: report.originalUrl.trim(),
+      context: report.context.trim(),
+      relevantDate: report.relevantDate.trim(),
+      explanation: report.explanation.trim(),
+      evidence: [...evidence],
+      submittedAt,
+      reporterId: user.id,
+      reporterName: user.name,
+      aiAssessment: 'Not connected — no AI assessment was performed',
+      status: 'Pending Review',
+      assignedModerator: null,
+      decisionReason: '',
+      originalDecision: null,
+      audit: [
+        {
+          status: 'Submitted',
+          at: submittedAt,
+          by: user.id,
+          note: 'Incident submitted by the reporter',
+        },
+        {
+          status: 'Pending Review',
+          at: submittedAt,
+          by: 'SYSTEM',
+          note: 'Added to the review queue',
+        },
+      ],
+    };
+
+    setIncidents((current) => [incident, ...current]);
+
+    setReport({
+      submissionType: 'Comment',
+      content: '',
+      platform: '',
+      category: 'Harassment',
+      language: 'English',
+      username: '',
+      originalUrl: '',
+      context: '',
+      relevantDate: '',
+      explanation: '',
+    });
+
+    setEvidence([]);
+    setConsent(false);
+    setActiveTab('incidents');
+
+    showNotice(
+      'Incident submitted',
+      `Your Incident Card ${incidentId} has been created and is pending review.`
+    );
+  };
+
+  const updateIncidentThroughTransitions = (
+    incidentId,
+    nextStatuses,
+    reason = '',
+    actor = user?.id || 'SYSTEM'
+  ) => {
+    const currentIncident = incidents.find(
+      (item) => item.id === incidentId
+    );
+
+    if (!currentIncident) return false;
+
+    let testStatus = currentIncident.status;
+
+    for (const nextStatus of nextStatuses) {
+      const allowed = ALLOWED_TRANSITIONS[testStatus] || [];
+
+      if (!allowed.includes(nextStatus)) return false;
+
+      testStatus = nextStatus;
+    }
+
+    setIncidents((current) =>
+      current.map((incident) => {
+        if (incident.id !== incidentId) return incident;
+
+        let updated = {
+          ...incident,
+          audit: [...(incident.audit || [])],
+        };
+
+        for (const nextStatus of nextStatuses) {
+          const event = {
+            status: nextStatus,
+            at: nowLabel(),
+            by: actor,
+            note: reason || `Status changed to ${nextStatus}`,
+          };
+
+          updated = {
+            ...updated,
+            status: nextStatus,
+            decisionReason: reason || updated.decisionReason,
+            originalDecision:
+              updated.originalDecision ||
+              (nextStatus === 'Validated' || nextStatus === 'Rejected'
+                ? nextStatus
+                : null),
+            audit: [...updated.audit, event],
+          };
+        }
+
+        return updated;
+      })
+    );
+
+    return true;
+  };
+
+  const updateIncidentStatus = (
+    incidentId,
+    nextStatus,
+    reason = '',
+    actor = user?.id || 'SYSTEM'
+  ) =>
+    updateIncidentThroughTransitions(
+      incidentId,
+      [nextStatus],
+      reason,
+      actor
+    );
+
+  const withdrawIncident = (incident) => {
+    if (!user || incident.reporterId !== user.id) return;
+
+    const changed = updateIncidentStatus(
+      incident.id,
+      'Withdrawn',
+      'Withdrawn by the reporter'
+    );
+
+    if (changed) {
+      setSelectedIncidentId(null);
+      setActiveTab('incidents');
+
+      showNotice(
+        'Report withdrawn',
+        'Your report has been withdrawn from the review queue.'
+      );
+    }
+  };
+
+  const submitAppeal = (incident) => {
+    if (!user || incident.reporterId !== user.id) return;
+
+    if (!appealReason.trim()) {
+      showNotice(
+        'Add an appeal reason',
+        'Please explain what context, evidence, or detail should be reconsidered.'
+      );
+      return;
+    }
+
+    const appealId = makeId('APL');
+
+    const changed = updateIncidentStatus(
+      incident.id,
+      'Appealed',
+      'Reporter submitted an appeal'
+    );
+
+    if (!changed) {
+      showNotice(
+        'Appeal unavailable',
+        'This incident is not currently eligible for an appeal.'
+      );
+      return;
+    }
+
+    setAppeals((current) => [
+      {
+        id: appealId,
+        incidentId: incident.id,
+        reporterId: user.id,
+        reason: appealReason.trim(),
+        submittedAt: nowLabel(),
+        status: 'Pending Review',
+        originalDecision: incident.status,
+        outcome: '',
+        reviewerId: null,
+      },
+      ...current,
+    ]);
+
+    setAppealReason('');
+
+    showNotice(
+      'Appeal submitted',
+      `Your appeal ${appealId} has been added to the reconsideration queue.`
+    );
+  };
+
+  const assignForReview = (incident) => {
+    if (!isDemoModerator || !user) return;
+
+    if (incident.reporterId === user.id) {
+      showNotice(
+        'Conflict of interest',
+        'A moderator cannot review their own report.'
+      );
+      return;
+    }
+
+    if (
+      incident.status === 'Pending Review' ||
+      incident.status === 'Needs Context'
+    ) {
+      const changed = updateIncidentStatus(
+        incident.id,
+        'Under Review',
+        'Assigned to a moderator for review'
+      );
+
+      if (!changed) return;
+    } else if (incident.status === 'Appealed') {
+      const changed = updateIncidentStatus(
+        incident.id,
+        'Reconsideration',
+        'Appeal assigned for independent reconsideration'
+      );
+
+      if (!changed) return;
+    }
+
+    setIncidents((current) =>
+      current.map((item) =>
+        item.id === incident.id
+          ? { ...item, assignedModerator: user.id }
+          : item
+      )
+    );
+
+    showNotice(
+      'Review assigned',
+      'The incident is assigned to the current demo moderator.'
+    );
+  };
+
+  const makeModerationDecision = (incident, nextStatus) => {
+    if (!isDemoModerator || !user) return;
+
+    if (incident.reporterId === user.id) {
+      showNotice(
+        'Conflict of interest',
+        'A moderator cannot decide their own report.'
+      );
+      return;
+    }
+
+    if (!decisionReason.trim()) {
+      showNotice(
+        'Reason required',
+        'Please enter a reason for the moderation decision.'
+      );
+      return;
+    }
+
+    const changed = updateIncidentStatus(
+      incident.id,
+      nextStatus,
+      decisionReason.trim(),
+      user.id
+    );
+
+    if (!changed) {
+      showNotice(
+        'Decision not allowed',
+        `The status ${incident.status} cannot move directly to ${nextStatus}.`
+      );
+      return;
+    }
+
+    setDecisionReason('');
+    setSelectedIncidentId(null);
+    setActiveTab('account');
+
+    showNotice(
+      'Decision recorded',
+      `The incident is now marked ${nextStatus}.`
+    );
+  };
+
+  const decideAppeal = (appeal) => {
+    if (!isDemoModerator || !user) return;
+
+    const incident = incidents.find(
+      (item) => item.id === appeal.incidentId
+    );
+
+    if (!incident) return;
+
+    if (incident.reporterId === user.id) {
+      showNotice(
+        'Conflict of interest',
+        'A moderator cannot decide an appeal on their own report.'
+      );
+      return;
+    }
+
+    if (!decisionReason.trim()) {
+      showNotice(
+        'Reason required',
+        'Please enter a reason for the appeal outcome.'
+      );
+      return;
+    }
+
+    const transitions = [];
+
+    if (incident.status === 'Appealed') {
+      transitions.push('Reconsideration');
+    }
+
+    let finalStatus = 'Rejected';
+    let outcomeLabel = 'Validation withdrawn';
+
+    if (appealOutcome === 'upheld') {
+      finalStatus =
+        appeal.originalDecision === 'Validated'
+          ? 'Validated'
+          : 'Rejected';
+
+      outcomeLabel = 'Original decision upheld';
+    } else if (appealOutcome === 'modified') {
+      finalStatus = modifiedAppealStatus;
+      outcomeLabel = 'Decision modified';
+    } else if (appealOutcome === 'context') {
+      finalStatus = 'Needs Context';
+      outcomeLabel = 'Additional context requested';
+    } else if (appealOutcome === 'expired') {
+      finalStatus = 'Expired';
+      outcomeLabel = 'Signal expired';
+
+      // Permitted lifecycle: Reconsideration -> Validated -> Expired.
+      transitions.push('Validated', 'Expired');
+    }
+
+    if (appealOutcome !== 'expired') {
+      transitions.push(finalStatus);
+    }
+
+    const moved = updateIncidentThroughTransitions(
+      incident.id,
+      transitions,
+      decisionReason.trim(),
+      user.id
+    );
+
+    if (!moved) {
+      showNotice(
+        'Appeal could not be resolved',
+        'The incident status has changed or this outcome is not allowed by the review workflow.'
+      );
+      return;
+    }
+
+    setAppeals((current) =>
+      current.map((item) =>
+        item.id === appeal.id
+          ? {
+              ...item,
+              status: 'Resolved',
+              outcome: outcomeLabel,
+              reviewerId: user.id,
+              resolvedAt: nowLabel(),
+              reviewReason: decisionReason.trim(),
+            }
+          : item
+      )
+    );
+
+    setDecisionReason('');
+
+    showNotice(
+      'Appeal reviewed',
+      `${outcomeLabel}. The incident and its audit history have been updated.`
+    );
+  };
+
+  const openIncident = (incident) => {
+    setSelectedIncidentId(incident.id);
+    setActiveTab('incidentDetail');
+  };
+
+  const resetToHome = () => {
+    setSelectedIncidentId(null);
+    setActiveTab('home');
+  };
+
+  const renderHeader = () => (
+    <View style={styles.header}>
+      <TouchableOpacity onPress={resetToHome} activeOpacity={0.8}>
+        <Text style={styles.brand}>
+          Kaleziah <Text style={styles.brandAccent}>— Her Voice</Text>
+        </Text>
+        <Text style={styles.tagline}>
+          Her Voice. Her Safety. Our Protection.
         </Text>
       </TouchableOpacity>
-    </Card>
-  );
 
-  // ====================================================
-  // WELCOME AND AUTHENTICATION SCREENS
-  // ====================================================
-
-  const WelcomeScreen = () => (
-    <View style={styles.center}>
-      <View style={styles.logo}>
-        <Text style={styles.logoText}>K</Text>
-      </View>
-
-      <Text style={styles.appName}>Kaleziah</Text>
-      <Text style={styles.tagline}>
-        Her Voice. Her Safety. Our Protection.
-      </Text>
-
-      <Text style={styles.welcomeText}>
-        A community-powered online protection platform helping women report
-        harmful content and support one another.
-      </Text>
-
-      <Button
-        title="Create account"
-        onPress={() => setScreen('signup')}
-      />
-      <Button
-        title="Log in"
-        secondary
-        onPress={() => setScreen('login')}
-      />
-      <Button
-        title="Explore as guest"
-        secondary
-        onPress={continueAsGuest}
-      />
+      <TouchableOpacity
+        onPress={() => setActiveTab('account')}
+        style={styles.profileButton}
+      >
+        <Text style={styles.profileButtonText}>
+          {user ? user.name.slice(0, 1).toUpperCase() : 'G'}
+        </Text>
+      </TouchableOpacity>
     </View>
   );
 
-  const SignupScreen = () => (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <Header
-        title="Create account"
-        subtitle="Join the Kaleziah community."
-      />
-
-      <Field
-        label="Full name"
-        value={name}
-        onChangeText={setName}
-        placeholder="Your name"
-      />
-
-      <Field
-        label="Email"
-        value={email}
-        onChangeText={setEmail}
-        placeholder="Your email"
-        keyboardType="email-address"
-      />
-
-      <Field
-        label="Password"
-        value={password}
-        onChangeText={setPassword}
-        placeholder="At least 6 characters"
-        secureTextEntry
-      />
-
-      <Card>
-        <Text style={styles.cardTitle}>Privacy and Fayda</Text>
-        <Text style={styles.bodyText}>
-          Fayda is not connected in this prototype. Do not enter FAN or FIN.
-          Any future verification must use an approved official authentication
-          process and return only the minimum required information.
-        </Text>
-      </Card>
-
-      <Button title="Create account" onPress={handleSignup} />
-      <Button
-        title="Back"
-        secondary
-        onPress={() => setScreen('welcome')}
-      />
-    </ScrollView>
-  );
-
-  const LoginScreen = () => (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <Header
-        title="Log in"
-        subtitle="Welcome back to Kaleziah."
-      />
-
-      <Field
-        label="Email"
-        value={loginEmail}
-        onChangeText={setLoginEmail}
-        placeholder="Your email"
-        keyboardType="email-address"
-      />
-
-      <Field
-        label="Password"
-        value={loginPassword}
-        onChangeText={setLoginPassword}
-        placeholder="Your password"
-        secureTextEntry
-      />
-
-      <Button title="Log in" onPress={handleLogin} />
-      <Button
-        title="Back"
-        secondary
-        onPress={() => setScreen('welcome')}
-      />
-    </ScrollView>
-  );
-
-  // ====================================================
-  // HOME SCREEN
-  // ====================================================
-
-  const HomeScreen = () => (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <View style={styles.rowBetween}>
-        <View>
-          <Text style={styles.greeting}>
-            Hello, {currentUser?.name || 'Guest'} 💜
+  const renderBottomNav = () => (
+    <View style={styles.bottomNav}>
+      {TABS.map((tab) => (
+        <TouchableOpacity
+          key={tab.key}
+          onPress={() => handleTabPress(tab.key)}
+          style={styles.navItem}
+          activeOpacity={0.75}
+        >
+          <Text
+            style={[
+              styles.navIcon,
+              activeTab === tab.key && styles.navIconActive,
+            ]}
+          >
+            {tab.icon}
           </Text>
-          <Text style={styles.muted}>Your safety matters.</Text>
-        </View>
 
-        {currentUser && (
-          <TouchableOpacity onPress={() => navigate('account')}>
-            <Text style={styles.profileLink}>Account</Text>
-          </TouchableOpacity>
-        )}
+          <Text
+            style={[
+              styles.navLabel,
+              activeTab === tab.key && styles.navLabelActive,
+            ]}
+          >
+            {tab.label}
+          </Text>
+
+          {activeTab === tab.key && <View style={styles.navIndicator} />}
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
+  const renderHome = () => (
+    <>
+      <View style={styles.hero}>
+        <Text style={styles.heroEyebrow}>
+          COMMUNITY-POWERED ONLINE PROTECTION
+        </Text>
+
+        <Text style={styles.heroTitle}>
+          Your voice can help protect another woman.
+        </Text>
+
+        <Text style={styles.heroBody}>
+          Report harmful online content, follow your submissions, and learn
+          how the community works together to improve safety.
+        </Text>
+
+        <AppButton
+          title="Explore how it works"
+          onPress={() => setActiveTab('shield')}
+          style={{ alignSelf: 'flex-start', marginTop: 14 }}
+        />
       </View>
 
-      <Card>
-        <Text style={styles.heroTitle}>Her Voice. Her Safety.</Text>
-        <Text style={styles.bodyText}>
-          One woman reports. The community reviews. Everyone can be protected.
-        </Text>
-        <Button
-          title="Submit an incident"
-          onPress={() => goTab('Report')}
-        />
-      </Card>
-
-      <Card>
-        <Text style={styles.cardTitle}>Community Safety Signals</Text>
-        <Text style={styles.bodyText}>
-          View limited, privacy-preserving signals from validated incidents.
-          These do not publicly identify or accuse individuals.
-        </Text>
-        <Button
-          title="View safety signals"
-          secondary
-          onPress={() => goTab('Shield')}
-        />
-      </Card>
-
-      <Card>
-        <Text style={styles.cardTitle}>Community Accountability Wall</Text>
-        <Text style={styles.bodyText}>
-          Learn about anonymized community trends and safety information.
-        </Text>
-        <Button
-          title="View the Wall"
-          secondary
-          onPress={() => goTab('Wall')}
-        />
-      </Card>
-
-      {currentUser && (
-        <Card>
-          <Text style={styles.cardTitle}>Your reports</Text>
-          <Text style={styles.bodyText}>
-            {incidents.filter(
-              (item) => item.reporterId === currentUser.id
-            ).length} incident(s) submitted.
+      {!user && (
+        <View style={styles.guestNotice}>
+          <Text style={styles.guestNoticeTitle}>
+            You are browsing as a guest
           </Text>
-          <Button
-            title="View my incidents"
+
+          <Text style={styles.guestNoticeBody}>
+            You can explore the public areas. Sign in to submit reports or view
+            your Incident Cards.
+          </Text>
+
+          <AppButton
+            title="Log in or create an account"
+            onPress={openLogin}
             secondary
-            onPress={() => goTab('Incidents')}
+            small
+            style={{ alignSelf: 'flex-start', marginTop: 10 }}
           />
-        </Card>
+        </View>
       )}
 
-      <Card>
-        <Text style={styles.cardTitle}>How Kaleziah works</Text>
-        <Text style={styles.bodyText}>
-          1. A member voluntarily submits an incident.{"\n"}
-          2. The system creates a unique Incident Card.{"\n"}
-          3. An authorized reviewer examines the evidence.{"\n"}
-          4. A decision is recorded with a reason.{"\n"}
-          5. Eligible validated incidents may create limited safety signals.
-        </Text>
-      </Card>
-    </ScrollView>
+      <SectionTitle
+        title="How Kaleziah works"
+        subtitle="A safer process built around reporting, review, and privacy."
+      />
+
+      <View style={styles.featureGrid}>
+        <View style={styles.featureCard}>
+          <Text style={styles.featureNumber}>01</Text>
+          <Text style={styles.featureTitle}>Report</Text>
+          <Text style={styles.featureBody}>
+            Submit harmful comments, DMs, profiles, or other online incidents.
+          </Text>
+        </View>
+
+        <View style={styles.featureCard}>
+          <Text style={styles.featureNumber}>02</Text>
+          <Text style={styles.featureTitle}>Review</Text>
+          <Text style={styles.featureBody}>
+            Authorized moderators examine evidence and context before deciding.
+          </Text>
+        </View>
+
+        <View style={styles.featureCard}>
+          <Text style={styles.featureNumber}>03</Text>
+          <Text style={styles.featureTitle}>Protect</Text>
+          <Text style={styles.featureBody}>
+            Only limited, privacy-preserving safety information may be shared.
+          </Text>
+        </View>
+      </View>
+
+      <SectionTitle title="Quick access" />
+
+      <View style={styles.quickActions}>
+        <AppButton
+          title="Submit an incident"
+          onPress={() => handleTabPress('report')}
+        />
+
+        <AppButton
+          title="View my incidents"
+          onPress={() => handleTabPress('incidents')}
+          secondary
+        />
+      </View>
+
+      {isDemoModerator && (
+        <View style={styles.demoBanner}>
+          <Text style={styles.demoBannerText}>
+            Demo moderator mode is enabled on this device.
+          </Text>
+
+          <AppButton
+            title="Open review dashboard"
+            onPress={() => setActiveTab('moderator')}
+            small
+            style={{ marginTop: 8 }}
+          />
+        </View>
+      )}
+    </>
   );
 
-  // ====================================================
-  // INCIDENT SUBMISSION SCREEN
-  // ====================================================
-
-  const ReportScreen = () => (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <Header
+  const renderReport = () => (
+    <>
+      <SectionTitle
         title="Submit an incident"
-        subtitle="Share what happened so it can be reviewed."
+        subtitle="Create a private Incident Card for moderator review."
       />
 
-      <Select
-        label="Submission type"
-        options={TYPES}
-        value={submissionType}
-        onChange={setSubmissionType}
-      />
+      <View style={styles.infoBox}>
+        <Text style={styles.infoTitle}>Your report is private</Text>
+        <Text style={styles.infoBody}>
+          The information you submit is for the review process. Evidence is
+          not automatically published on the Community Accountability Wall.
+        </Text>
+      </View>
 
-      <Select
-        label="Platform"
-        options={PLATFORMS}
-        value={platform}
-        onChange={setPlatform}
-      />
+      <Text style={styles.fieldLabel}>Submission type *</Text>
 
-      <Field
-        label="Account username"
-        value={username}
-        onChangeText={setUsername}
-        placeholder="@username"
-      />
-
-      <Field
-        label="Account profile URL (optional)"
-        value={profileUrl}
-        onChangeText={setProfileUrl}
-        placeholder="https://..."
-      />
+      <View style={styles.chipRow}>
+        {['Comment', 'DM', 'Profile', 'Other'].map((item) => (
+          <Chip
+            key={item}
+            label={item}
+            selected={report.submissionType === item}
+            onPress={() => updateReport('submissionType', item)}
+          />
+        ))}
+      </View>
 
       <Field
-        label="Submitted content or relevant reference"
-        value={content}
-        onChangeText={setContent}
-        placeholder="Paste the relevant comment, message, profile details or reference."
+        label="Platform *"
+        value={report.platform}
+        onChangeText={(v) => updateReport('platform', v)}
+        placeholder="e.g. Instagram, TikTok, Facebook"
+      />
+
+      <Text style={styles.fieldLabel}>Harm category *</Text>
+
+      <View style={styles.chipRow}>
+        {[
+          'Harassment',
+          'Threats',
+          'Impersonation',
+          'Hate or abuse',
+          'Stalking',
+          'Other',
+        ].map((item) => (
+          <Chip
+            key={item}
+            label={item}
+            selected={report.category === item}
+            onPress={() => updateReport('category', item)}
+            compact
+          />
+        ))}
+      </View>
+
+      <Text style={styles.fieldLabel}>Language</Text>
+
+      <View style={styles.chipRow}>
+        {['English', 'Amharic', 'Oromo', 'Tigrinya', 'Other'].map((item) => (
+          <Chip
+            key={item}
+            label={item}
+            selected={report.language === item}
+            onPress={() => updateReport('language', item)}
+            compact
+          />
+        ))}
+      </View>
+
+      <Field
+        label="Submitted content or reference *"
+        value={report.content}
+        onChangeText={(v) => updateReport('content', v)}
         multiline
+        placeholder="Describe or paste the harmful content. Avoid adding unrelated personal information."
       />
 
-      <Select
-        label="Category"
-        options={CATEGORIES}
-        value={category}
-        onChange={setCategory}
-      />
-
-      <Select
-        label="Language"
-        options={LANGUAGES}
-        value={language}
-        onChange={setLanguage}
+      <Field
+        label="Account name or profile identifier (optional)"
+        value={report.username}
+        onChangeText={(v) => updateReport('username', v)}
+        placeholder="Private information for authorized review"
       />
 
       <Field
         label="Original content URL (optional)"
-        value={originalUrl}
-        onChangeText={setOriginalUrl}
-        placeholder="Link to original content"
-      />
-
-      <Field
-        label="Additional context (optional)"
-        value={context}
-        onChangeText={setContext}
-        placeholder="Explain what happened."
-        multiline
+        value={report.originalUrl}
+        onChangeText={(v) => updateReport('originalUrl', v)}
+        placeholder="https://..."
+        autoCapitalize="none"
       />
 
       <Field
         label="Relevant date or time (optional)"
-        value={relevantDate}
-        onChangeText={setRelevantDate}
-        placeholder="When did this happen?"
+        value={report.relevantDate}
+        onChangeText={(v) => updateReport('relevantDate', v)}
+        placeholder="When did it happen?"
       />
 
       <Field
-        label="Your explanation (optional)"
-        value={explanation}
-        onChangeText={setExplanation}
-        placeholder="Anything else the reviewer should understand?"
+        label="Additional context (optional)"
+        value={report.context}
+        onChangeText={(v) => updateReport('context', v)}
         multiline
+        placeholder="What happened before or after this content?"
       />
 
-      <Card>
-        <Text style={styles.cardTitle}>Supporting evidence</Text>
-        <Text style={styles.bodyText}>
-          Select screenshots or PDF documents. Files remain local in this
-          prototype and are not uploaded to a server.
+      <Field
+        label="Explanation for the moderator (optional)"
+        value={report.explanation}
+        onChangeText={(v) => updateReport('explanation', v)}
+        multiline
+        placeholder="Anything else the reviewer should understand?"
+      />
+
+      <View style={styles.evidenceBox}>
+        <Text style={styles.fieldLabel}>Supporting evidence (optional)</Text>
+
+        <Text style={styles.helperText}>
+          Choose screenshots or documents from your device. In this prototype,
+          files are selected locally and are not uploaded to a server.
         </Text>
 
-        <Button
-          title="Choose evidence files"
+        <AppButton
+          title="＋ Choose evidence files"
+          onPress={pickEvidence}
           secondary
-          onPress={() => pickEvidence(false)}
+          small
+          style={{ alignSelf: 'flex-start', marginTop: 10 }}
         />
 
         {evidence.map((file, index) => (
-          <Text key={`${file.name}-${index}`} style={styles.successText}>
-            ✓ {file.name}
-          </Text>
+          <View key={`${file.name}-${index}`} style={styles.fileRow}>
+            <Text style={styles.fileName} numberOfLines={1}>
+              {file.name}
+            </Text>
+
+            <TouchableOpacity
+              onPress={() =>
+                setEvidence((current) =>
+                  current.filter((_, i) => i !== index)
+                )
+              }
+            >
+              <Text style={styles.removeText}>Remove</Text>
+            </TouchableOpacity>
+          </View>
         ))}
-      </Card>
-
-      <Card>
-        <Text style={styles.cardTitle}>AI assessment</Text>
-        <Text style={styles.bodyText}>
-          AI classification is not connected. No AI result is generated in
-          this prototype. A future assessment must be labelled preliminary
-          and must not replace human review.
-        </Text>
-        <Status value="Not connected" />
-      </Card>
-
-      <ConsentPanel />
-
-      <Button title="Submit incident" onPress={submitIncident} />
-    </ScrollView>
-  );
-
-  // ====================================================
-  // INCIDENT CARD COMPONENT
-  // ====================================================
-
-  const IncidentCard = ({ item }) => (
-    <Card>
-      <View style={styles.rowBetween}>
-        <Text style={styles.cardTitle}>{item.id}</Text>
-        <Status value={item.status} />
       </View>
 
-      <Text style={styles.bodyText}>
-        {item.type} · {item.platform} · {item.category}
-      </Text>
+      <TouchableOpacity
+        onPress={() => setConsent((value) => !value)}
+        style={styles.consentRow}
+        activeOpacity={0.8}
+      >
+        <View style={[styles.checkbox, consent && styles.checkboxChecked]}>
+          {consent && <Text style={styles.checkmark}>✓</Text>}
+        </View>
 
-      <Text style={styles.bodyText}>
-        Submitted: {new Date(item.submittedAt).toLocaleString()}
-      </Text>
+        <Text style={styles.consentText}>
+          I understand that my content will be processed for review,
+          authorized moderators may access relevant evidence, private
+          evidence will not automatically appear publicly, and submission
+          does not guarantee validation.
+        </Text>
+      </TouchableOpacity>
 
-      <Text style={styles.bodyText}>Language: {item.language}</Text>
-      <Text style={styles.bodyText} numberOfLines={3}>
-        {item.content}
-      </Text>
-
-      <Button
-        title="Open Incident Card"
-        secondary
-        onPress={() => {
-          setSelectedIncidentId(item.id);
-          navigate('incidentdetail');
-        }}
+      <AppButton
+        title="Submit incident"
+        onPress={submitIncident}
+        style={{ marginTop: 12 }}
       />
-    </Card>
+    </>
   );
 
-  // ====================================================
-  // MY INCIDENTS SCREEN
-  // ====================================================
+  const renderIncidents = () => (
+    <>
+      <SectionTitle
+        title="My Incident Cards"
+        subtitle="Track the reports you have submitted and their review status."
+      />
 
-  const IncidentsScreen = () => {
-    const mine = incidents.filter(
-      (item) => item.reporterId === currentUser?.id
-    );
+      {myIncidents.length === 0 ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyIcon}>▤</Text>
+          <Text style={styles.emptyTitle}>No incidents yet</Text>
+          <Text style={styles.emptyBody}>
+            When you submit a report, its private Incident Card and current
+            status will appear here.
+          </Text>
 
-    return (
-      <ScrollView contentContainerStyle={styles.screen}>
-        <Header
-          title="My incidents"
-          subtitle="Your private submission history."
-        />
+          <AppButton
+            title="Submit an incident"
+            onPress={() => setActiveTab('report')}
+            style={{ marginTop: 14 }}
+          />
+        </View>
+      ) : (
+        myIncidents.map((incident) => (
+          <IncidentCard
+            key={incident.id}
+            incident={incident}
+            onPress={() => openIncident(incident)}
+          />
+        ))
+      )}
+    </>
+  );
 
-        {mine.length === 0 ? (
-          <Card>
-            <Text style={styles.bodyText}>
-              You have not submitted any incidents yet.
-            </Text>
-            <Button
-              title="Submit an incident"
-              onPress={() => goTab('Report')}
-            />
-          </Card>
-        ) : (
-          mine.map((item) => (
-            <IncidentCard key={item.id} item={item} />
-          ))
-        )}
-      </ScrollView>
-    );
-  };
-
-  // ====================================================
-  // INCIDENT DETAIL AND AUDIT HISTORY
-  // ====================================================
-
-  const IncidentDetailScreen = () => {
-    const item = selectedIncident;
-
-    if (!item) {
+  const renderIncidentDetail = () => {
+    if (!selectedIncident) {
       return (
-        <View style={styles.screen}>
-          <Text style={styles.bodyText}>Incident not found.</Text>
-          <Button
-            title="Back"
-            secondary
-            onPress={() => navigate('incidents')}
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Incident not found</Text>
+          <AppButton
+            title="Back to incidents"
+            onPress={() => setActiveTab('incidents')}
           />
         </View>
       );
     }
 
-    const isOwner = item.reporterId === currentUser?.id;
+    const canAppeal =
+      selectedIncident.reporterId === user?.id &&
+      ['Validated', 'Rejected'].includes(selectedIncident.status);
 
     const canWithdraw =
-      isOwner &&
-      ['Submitted', 'Pending Review', 'Needs Context'].includes(item.status);
+      selectedIncident.reporterId === user?.id &&
+      ['Pending Review', 'Needs Context'].includes(selectedIncident.status);
 
     return (
-      <ScrollView contentContainerStyle={styles.screen}>
-        <Header title="Incident Card" subtitle={item.id} />
+      <>
+        <AppButton
+          title="← Back to my incidents"
+          onPress={() => setActiveTab('incidents')}
+          secondary
+          small
+          style={{ alignSelf: 'flex-start', marginBottom: 14 }}
+        />
 
-        <Card>
-          <View style={styles.rowBetween}>
-            <Text style={styles.cardTitle}>Current status</Text>
-            <Status value={item.status} />
-          </View>
+        <View style={styles.rowBetween}>
+          <Text style={styles.cardEyebrow}>{selectedIncident.id}</Text>
+          <StatusPill status={selectedIncident.status} />
+        </View>
 
-          <Text style={styles.bodyText}>Type: {item.type}</Text>
-          <Text style={styles.bodyText}>Platform: {item.platform}</Text>
-          <Text style={styles.bodyText}>Username: @{item.username}</Text>
-          <Text style={styles.bodyText}>
-            Profile URL: {item.profileUrl || 'Not provided'}
-          </Text>
-          <Text style={styles.bodyText}>Category: {item.category}</Text>
-          <Text style={styles.bodyText}>Language: {item.language}</Text>
-          <Text style={styles.bodyText}>
-            Submitted: {new Date(item.submittedAt).toLocaleString()}
-          </Text>
-          <Text style={styles.bodyText}>
-            Reporter reference: {item.reporterId}
-          </Text>
-          <Text style={styles.bodyText}>Content: {item.content}</Text>
-          <Text style={styles.bodyText}>
-            Original URL: {item.originalUrl || 'Not provided'}
-          </Text>
-          <Text style={styles.bodyText}>
-            Context: {item.context || 'Not provided'}
-          </Text>
-          <Text style={styles.bodyText}>
-            Relevant date: {item.relevantDate || 'Not provided'}
-          </Text>
-          <Text style={styles.bodyText}>
-            Explanation: {item.explanation || 'Not provided'}
-          </Text>
-          <Text style={styles.bodyText}>
-            Evidence: {item.evidence?.map((file) => file.name).join(', ') || 'None'}
-          </Text>
-        </Card>
+        <Text style={styles.detailTitle}>
+          {selectedIncident.category} · {selectedIncident.submissionType}
+        </Text>
 
-        <Card>
-          <Text style={styles.cardTitle}>AI assessment</Text>
-          <Status value={item.aiAssessment?.label || 'Not connected'} />
-          <Text style={styles.bodyText}>
-            Category: {item.aiAssessment?.category || 'Not assessed'}
-          </Text>
-          <Text style={styles.bodyText}>
-            Severity: {item.aiAssessment?.severity || 'Not assessed'}
-          </Text>
-        </Card>
+        <Text style={styles.detailMeta}>
+          Submitted {selectedIncident.submittedAt}
+        </Text>
 
-        <Card>
-          <Text style={styles.cardTitle}>Decision record</Text>
+        <View style={styles.detailPanel}>
+          <Text style={styles.fieldLabel}>Submitted content or reference</Text>
+          <Text style={styles.detailText}>{selectedIncident.content}</Text>
 
-          {item.decision ? (
+          <Text style={styles.fieldLabel}>Platform</Text>
+          <Text style={styles.detailText}>{selectedIncident.platform}</Text>
+
+          <Text style={styles.fieldLabel}>Language</Text>
+          <Text style={styles.detailText}>{selectedIncident.language}</Text>
+
+          {!!selectedIncident.username && (
             <>
-              <Text style={styles.bodyText}>
-                Outcome: {item.decision.outcome}
-              </Text>
-              <Text style={styles.bodyText}>
-                Reason: {item.decision.reason}
-              </Text>
-              <Text style={styles.bodyText}>
-                Moderator ID: {item.decision.moderatorId}
-              </Text>
-              <Text style={styles.bodyText}>
-                Decision time: {new Date(item.decision.decidedAt).toLocaleString()}
-              </Text>
-              <Text style={styles.bodyText}>
-                Policy category: {item.decision.policyCategory}
-              </Text>
-              <Text style={styles.bodyText}>
-                Notes: {item.decision.notes || 'None'}
+              <Text style={styles.fieldLabel}>Account identifier</Text>
+              <Text style={styles.detailText}>{selectedIncident.username}</Text>
+            </>
+          )}
+
+          {!!selectedIncident.originalUrl && (
+            <>
+              <Text style={styles.fieldLabel}>Original URL</Text>
+              <Text style={styles.detailText}>
+                {selectedIncident.originalUrl}
               </Text>
             </>
-          ) : (
-            <Text style={styles.bodyText}>
-              No decision has been recorded yet.
-            </Text>
           )}
-        </Card>
 
-        <Card>
-          <Text style={styles.cardTitle}>Audit history</Text>
+          {!!selectedIncident.context && (
+            <>
+              <Text style={styles.fieldLabel}>Additional context</Text>
+              <Text style={styles.detailText}>{selectedIncident.context}</Text>
+            </>
+          )}
 
-          {(item.audit || []).map((entry, index) => (
-            <View key={`${entry.at}-${index}`} style={styles.auditEntry}>
-              <Status value={entry.status} />
-              <Text style={styles.bodyText}>
-                {new Date(entry.at).toLocaleString()}
+          {!!selectedIncident.explanation && (
+            <>
+              <Text style={styles.fieldLabel}>Reporter explanation</Text>
+              <Text style={styles.detailText}>
+                {selectedIncident.explanation}
               </Text>
-              <Text style={styles.bodyText}>Actor: {entry.actor}</Text>
-              <Text style={styles.bodyText}>Reason: {entry.reason}</Text>
+            </>
+          )}
+
+          <Text style={styles.fieldLabel}>AI assessment</Text>
+          <Text style={styles.detailText}>
+            {selectedIncident.aiAssessment}
+          </Text>
+
+          {selectedIncident.evidence?.length > 0 && (
+            <>
+              <Text style={styles.fieldLabel}>Selected evidence</Text>
+              {selectedIncident.evidence.map((file, i) => (
+                <Text key={`${file.name}-${i}`} style={styles.detailText}>
+                  • {file.name}
+                </Text>
+              ))}
+            </>
+          )}
+
+          {!!selectedIncident.decisionReason && (
+            <>
+              <Text style={styles.fieldLabel}>
+                Moderator decision reason
+              </Text>
+              <Text style={styles.detailText}>
+                {selectedIncident.decisionReason}
+              </Text>
+            </>
+          )}
+        </View>
+
+        <SectionTitle
+          title="Status history"
+          subtitle="Every status change is recorded in this audit history."
+        />
+
+        {(selectedIncident.audit || []).map((item, index) => (
+          <View
+            key={`${item.status}-${index}`}
+            style={styles.auditRow}
+          >
+            <View style={styles.auditDot} />
+
+            <View style={{ flex: 1 }}>
+              <Text style={styles.auditTitle}>{item.status}</Text>
+              <Text style={styles.auditMeta}>
+                {item.at} · {item.by}
+              </Text>
+              <Text style={styles.auditNote}>{item.note}</Text>
             </View>
-          ))}
-        </Card>
+          </View>
+        ))}
+
+        {canAppeal && (
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Appeal this decision</Text>
+
+            <Text style={styles.helperText}>
+              Explain what context was overlooked, what evidence was
+              misunderstood, or what should be reconsidered.
+            </Text>
+
+            <Field
+              label="Appeal reason"
+              value={appealReason}
+              onChangeText={setAppealReason}
+              multiline
+              placeholder="Explain why this decision should be reviewed again..."
+            />
+
+            <AppButton
+              title="Submit appeal"
+              onPress={() => submitAppeal(selectedIncident)}
+            />
+          </View>
+        )}
 
         {canWithdraw && (
-          <Button
-            title="Withdraw my incident"
-            danger
-            onPress={() =>
-              changeStatus(
-                item.id,
-                'Withdrawn',
-                'Reporter requested withdrawal.'
-              )
-            }
-          />
-        )}
-
-        {isOwner && ['Validated', 'Rejected'].includes(item.status) && (
-          <Button
-            title="Appeal this decision"
-            onPress={() => {
-              setAppealIncidentId(item.id);
-              navigate('appeals');
-            }}
-          />
-        )}
-
-        {item.profileUrl && isModerator && (
-          <Button
-            title="Open original profile for review"
+          <AppButton
+            title="Withdraw this report"
+            onPress={() => withdrawIncident(selectedIncident)}
             secondary
-            onPress={() => openOriginalLink(item.profileUrl)}
+            style={{ marginTop: 12 }}
           />
         )}
-
-        <Button
-          title="Back to incidents"
-          secondary
-          onPress={() => navigate(isModerator ? 'review' : 'incidents')}
-        />
-      </ScrollView>
+      </>
     );
   };
 
-  // ====================================================
-  // MODERATOR DASHBOARD
-  // ====================================================
-
-  const ReviewScreen = () => {
-    const queue = incidents.filter((item) =>
-      [
-        'Pending Review',
-        'Under Review',
-        'Needs Context',
-        'Escalated',
-        'Reconsideration',
-      ].includes(item.status)
+  const renderShield = () => {
+    const validated = incidents.filter(
+      (item) => item.status === 'Validated'
     );
 
-    const pendingAppeals = appeals.filter(
-      (item) => item.status === 'Submitted'
-    );
+    const categoryCounts = validated.reduce((acc, item) => {
+      acc[item.category] = (acc[item.category] || 0) + 1;
+      return acc;
+    }, {});
 
     return (
-      <ScrollView contentContainerStyle={styles.screen}>
-        <Header
-          title="Moderator dashboard"
-          subtitle="Demonstration review workspace."
+      <>
+        <SectionTitle
+          title="Community Shield"
+          subtitle="A privacy-first approach to collective online safety."
         />
 
-        <Card>
-          <Text style={styles.cardTitle}>Important</Text>
-          <Text style={styles.bodyText}>
-            This is a frontend demonstration. It does not enforce real
-            moderator permissions. A production backend must authenticate
-            moderators, assign incidents securely and prevent self-review.
+        <View style={styles.heroSmall}>
+          <Text style={styles.heroSmallTitle}>Collective Threat Memory</Text>
+          <Text style={styles.heroSmallBody}>
+            A future shared safety layer can use limited content-level
+            matching references to help participating members recognize
+            harmful content without publishing private evidence or personal
+            identities.
           </Text>
-          <Text style={styles.bodyText}>
-            Never validate an incident based only on an allegation or AI score.
-            Examine evidence, context and applicable policy.
+        </View>
+
+        <View style={styles.infoBox}>
+          <Text style={styles.infoTitle}>No public offender list</Text>
+          <Text style={styles.infoBody}>
+            Kaleziah does not publicly list accused people, display their
+            photos, or expose private messages. Protection signals are about
+            harmful content patterns, not public accusations.
           </Text>
-        </Card>
+        </View>
 
-        <Text style={styles.sectionTitle}>
-          Review queue ({queue.length})
-        </Text>
+        <SectionTitle title="Signal eligibility" />
 
-        {queue.length === 0 ? (
-          <Card>
-            <Text style={styles.bodyText}>
-              No incidents are currently waiting for review.
+        {[
+          'Incident has been validated by an authorized moderator',
+          'Enough information exists to identify the relevant content',
+          'A minimal content-level matching reference can be created',
+          'There is a legitimate protection purpose',
+          'No private or identifying information is shared',
+          'The signal remains relevant and within its retention period',
+        ].map((item, i) => (
+          <View key={item} style={styles.checkRow}>
+            <Text style={styles.checkNumber}>{i + 1}</Text>
+            <Text style={styles.checkRowText}>{item}</Text>
+          </View>
+        ))}
+
+        <SectionTitle
+          title="Prototype status"
+          subtitle="This screen explains the intended workflow; it is not a live social-platform integration."
+        />
+
+        <View style={styles.statGrid}>
+          <View style={styles.statCard}>
+            <Text style={styles.statNumber}>{validated.length}</Text>
+            <Text style={styles.statLabel}>
+              Locally validated incidents
             </Text>
-          </Card>
-        ) : (
-          queue.map((item) => (
-            <Card key={item.id}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle}>{item.id}</Text>
-                <Status value={item.status} />
+          </View>
+
+          <View style={styles.statCard}>
+            <Text style={styles.statNumber}>0</Text>
+            <Text style={styles.statLabel}>
+              Live synchronized signals
+            </Text>
+          </View>
+        </View>
+
+        {Object.entries(categoryCounts).length > 0 && (
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>
+              Validated categories (local demo data)
+            </Text>
+
+            {Object.entries(categoryCounts).map(([category, count]) => (
+              <View key={category} style={styles.rowBetween}>
+                <Text style={styles.detailText}>{category}</Text>
+                <Text style={styles.statLabel}>{count}</Text>
               </View>
-
-              <Text style={styles.bodyText}>
-                {item.type} · {item.platform} · {item.category}
-              </Text>
-
-              <Text style={styles.bodyText}>
-                Username: @{item.username}
-              </Text>
-
-              <Text style={styles.bodyText}>
-                Reporter reference: {item.reporterId}
-              </Text>
-
-              <Text style={styles.bodyText}>Content: {item.content}</Text>
-
-              <Text style={styles.bodyText}>
-                Evidence: {item.evidence?.map((file) => file.name).join(', ') || 'None'}
-              </Text>
-
-              <Text style={styles.bodyText}>
-                AI assessment: {item.aiAssessment?.label || 'Not connected'}
-              </Text>
-
-              <Button
-                title="Open full incident"
-                secondary
-                onPress={() => {
-                  setSelectedIncidentId(item.id);
-                  navigate('incidentdetail');
-                }}
-              />
-
-              {item.reporterId === currentUser?.id ? (
-                <Text style={styles.warningText}>
-                  Conflict: you cannot review your own submission.
-                </Text>
-              ) : (
-                <>
-                  {['Pending Review', 'Needs Context'].includes(item.status) ? (
-                    <Button
-                      title="Assign to me and start review"
-                      onPress={() => assignToModerator(item)}
-                    />
-                  ) : (
-                    <Text style={styles.helperText}>
-                      Assigned moderator: {item.assignedModerator || 'Not assigned'}
-                    </Text>
-                  )}
-
-                  {item.assignedModerator === currentUser?.id &&
-                    item.status === 'Under Review' && (
-                      <>
-                        <Field
-                          label="Decision reason (required)"
-                          value={decisionReason}
-                          onChangeText={setDecisionReason}
-                          placeholder="Explain the evidence and policy basis."
-                          multiline
-                        />
-
-                        <Select
-                          label="Policy category"
-                          options={CATEGORIES}
-                          value={decisionCategory}
-                          onChange={setDecisionCategory}
-                        />
-
-                        <Field
-                          label="Moderator-only notes"
-                          value={moderatorNotes}
-                          onChangeText={setModeratorNotes}
-                          placeholder="Internal notes, not for community publication."
-                          multiline
-                        />
-
-                        <Button
-                          title="Validate incident"
-                          onPress={() => decideIncident(item, 'Validated')}
-                        />
-
-                        <Button
-                          title="Reject incident"
-                          danger
-                          onPress={() => decideIncident(item, 'Rejected')}
-                        />
-
-                        <Button
-                          title="Request additional context"
-                          secondary
-                          onPress={() => decideIncident(item, 'Needs Context')}
-                        />
-
-                        <Button
-                          title="Escalate to senior review"
-                          secondary
-                          onPress={() => decideIncident(item, 'Escalated')}
-                        />
-                      </>
-                    )}
-
-                  {item.status === 'Escalated' && (
-                    <Text style={styles.helperText}>
-                      Escalated for senior moderator handling. Senior reviewer
-                      assignment is not implemented in this prototype.
-                    </Text>
-                  )}
-                </>
-              )}
-            </Card>
-          ))
+            ))}
+          </View>
         )}
-
-        <Text style={styles.sectionTitle}>
-          Appeal review queue ({pendingAppeals.length})
-        </Text>
-
-        {pendingAppeals.length === 0 ? (
-          <Card>
-            <Text style={styles.bodyText}>
-              No appeals are waiting for review.
-            </Text>
-          </Card>
-        ) : (
-          pendingAppeals.map((appeal) => (
-            <Card key={appeal.id}>
-              <Text style={styles.cardTitle}>{appeal.id}</Text>
-              <Text style={styles.bodyText}>
-                Incident: {appeal.incidentId}
-              </Text>
-              <Text style={styles.bodyText}>
-                Reason: {appeal.reason}
-              </Text>
-              <Text style={styles.bodyText}>
-                Evidence: {appeal.evidence?.map((file) => file.name).join(', ') || 'None'}
-              </Text>
-
-              <Button
-                title="Uphold original decision"
-                secondary
-                onPress={() =>
-                  decideAppeal(appeal, 'Original decision upheld')
-                }
-              />
-
-              <Button
-                title="Modify decision"
-                onPress={() =>
-                  decideAppeal(appeal, 'Decision modified')
-                }
-              />
-
-              <Button
-                title="Withdraw validation"
-                danger
-                onPress={() =>
-                  decideAppeal(appeal, 'Validation withdrawn')
-                }
-              />
-
-              <Button
-                title="Request additional context"
-                secondary
-                onPress={() =>
-                  decideAppeal(appeal, 'Additional context requested')
-                }
-              />
-            </Card>
-          ))
-        )}
-      </ScrollView>
+      </>
     );
   };
 
-  // ====================================================
-  // COMMUNITY SAFETY SIGNALS
-  // ====================================================
-
-  const ShieldScreen = () => {
-    const signals = getActiveSignals();
-
-    return (
-      <ScrollView contentContainerStyle={styles.screen}>
-        <Header
-          title="Community Safety Signals"
-          subtitle="Limited, privacy-preserving information from validated incidents."
-        />
-
-        <Card>
-          <Text style={styles.cardTitle}>How signals work</Text>
-          <Text style={styles.bodyText}>
-            Only validated incidents that meet signal eligibility requirements
-            may contribute to a community signal. Validation does not
-            automatically publish evidence or identify an individual as guilty.
-          </Text>
-          <Text style={styles.bodyText}>
-            Signals contain limited content-level and category-level
-            information. They do not publish usernames, profile links,
-            private messages, screenshots, reporter identities or moderator notes.
-          </Text>
-        </Card>
-
-        <Text style={styles.sectionTitle}>
-          Active signals ({signals.length})
-        </Text>
-
-        {signals.length === 0 ? (
-          <Card>
-            <Text style={styles.bodyText}>
-              No active community signals are available yet.
-            </Text>
-            <Text style={styles.helperText}>
-              Signals appear only after a validated incident meets the
-              eligibility checks in this prototype.
-            </Text>
-          </Card>
-        ) : (
-          signals.map((signal) => (
-            <Card key={signal.id}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle}>Safety signal</Text>
-                <Status value="Validated" />
-              </View>
-
-              <Text style={styles.bodyText}>
-                Signal reference: {signal.id}
-              </Text>
-              <Text style={styles.bodyText}>
-                Category: {signal.category}
-              </Text>
-              <Text style={styles.bodyText}>
-                Platform: {signal.platform}
-              </Text>
-              <Text style={styles.bodyText}>
-                Created: {new Date(signal.createdAt).toLocaleString()}
-              </Text>
-              <Text style={styles.bodyText}>
-                Review / expiry date: {signal.reviewDate}
-              </Text>
-              <Text style={styles.helperText}>
-                No account identity or private evidence is shared in this signal.
-              </Text>
-            </Card>
-          ))
-        )}
-
-        <Card>
-          <Text style={styles.cardTitle}>Signal withdrawal</Text>
-          <Text style={styles.bodyText}>
-            If validation is reversed, the related signal must be withdrawn
-            or updated. This prototype derives signals from current incident
-            status, so a signal disappears when the incident is no longer
-            Validated.
-          </Text>
-        </Card>
-      </ScrollView>
-    );
-  };
-
-  // ====================================================
-  // COMMUNITY ACCOUNTABILITY WALL
-  // ====================================================
-
-  const WallScreen = () => {
-    const reviewed = incidents.filter((item) =>
-      [
-        'Validated',
-        'Rejected',
-        'Appealed',
-        'Reconsideration',
-        'Expired',
-      ].includes(item.status)
+  const renderWall = () => {
+    const reviewed = incidents.filter(
+      (item) =>
+        !['Pending Review', 'Submitted', 'Under Review'].includes(
+          item.status
+        )
     );
 
     const validated = incidents.filter(
       (item) => item.status === 'Validated'
     );
 
-    const categoryCounts = CATEGORIES.map((cat) => ({
-      category: cat,
-      count: reviewed.filter((item) => item.category === cat).length,
-    })).filter((item) => item.count > 0);
-
-    const platformCounts = PLATFORMS.map((name) => ({
-      platform: name,
-      count: reviewed.filter((item) => item.platform === name).length,
-    })).filter((item) => item.count > 0);
+    const categories = incidents.reduce((acc, item) => {
+      acc[item.category] = (acc[item.category] || 0) + 1;
+      return acc;
+    }, {});
 
     return (
-      <ScrollView contentContainerStyle={styles.screen}>
-        <Header
+      <>
+        <SectionTitle
           title="Community Accountability Wall"
-          subtitle="Transparency through aggregate safety information."
+          subtitle="Transparency through aggregate safety information, not public accusations."
         />
 
-        <Card>
-          <Text style={styles.cardTitle}>Community overview</Text>
-          <Text style={styles.statNumber}>{reviewed.length}</Text>
-          <Text style={styles.bodyText}>
-            Incidents with a review outcome
+        <View style={styles.infoBox}>
+          <Text style={styles.infoTitle}>
+            Protect privacy. Share awareness.
           </Text>
-          <Text style={styles.statNumber}>{validated.length}</Text>
-          <Text style={styles.bodyText}>
-            Currently validated incidents
+          <Text style={styles.infoBody}>
+            This wall is designed for carefully reviewed community statistics,
+            safety education, and moderation updates. It never displays
+            alleged offenders, reporter identities, private messages, or raw
+            evidence.
           </Text>
-          <Text style={styles.helperText}>
-            These figures are based on prototype records, including demo
-            records. They are not real community statistics.
-          </Text>
-        </Card>
-
-        <Card>
-          <Text style={styles.cardTitle}>Reviewed content categories</Text>
-
-          {categoryCounts.length === 0 ? (
-            <Text style={styles.bodyText}>
-              No aggregate category data yet.
-            </Text>
-          ) : (
-            categoryCounts.map((item) => (
-              <Text key={item.category} style={styles.bodyText}>
-                {item.category}: {item.count}
-              </Text>
-            ))
-          )}
-        </Card>
-
-        <Card>
-          <Text style={styles.cardTitle}>Platform trends</Text>
-
-          {platformCounts.length === 0 ? (
-            <Text style={styles.bodyText}>
-              No aggregate platform data yet.
-            </Text>
-          ) : (
-            platformCounts.map((item) => (
-              <Text key={item.platform} style={styles.bodyText}>
-                {item.platform}: {item.count}
-              </Text>
-            ))
-          )}
-        </Card>
-
-        {wallExamples.map((item) => (
-          <Card key={item.id}>
-            <Text style={styles.cardTitle}>Demonstration trend</Text>
-            <Text style={styles.bodyText}>
-              Category: {item.category}
-            </Text>
-            <Text style={styles.bodyText}>
-              Platform: {item.platform}
-            </Text>
-            <Text style={styles.bodyText}>
-              {item.description}
-            </Text>
-          </Card>
-        ))}
-
-        <Card>
-          <Text style={styles.cardTitle}>Publication and privacy rules</Text>
-          <Text style={styles.bodyText}>
-            This Wall does not publish alleged offenders, names, photographs,
-            phone numbers, private messages, screenshots, reporter identities,
-            unverified reports or moderator-only notes.
-          </Text>
-          <Text style={styles.bodyText}>
-            A production version must approve and anonymize statistics,
-            suppress small groups that could identify people, and provide
-            context before publication.
-          </Text>
-        </Card>
-      </ScrollView>
-    );
-  };
-
-  // ====================================================
-  // APPEALS SCREEN
-  // ====================================================
-
-  const AppealsScreen = () => {
-    const eligible = incidents.filter(
-      (item) =>
-        item.reporterId === currentUser?.id &&
-        ['Validated', 'Rejected'].includes(item.status)
-    );
-
-    const myAppeals = appeals.filter(
-      (item) => item.reporterId === currentUser?.id
-    );
-
-    return (
-      <ScrollView contentContainerStyle={styles.screen}>
-        <Header
-          title="Appeals and reconsideration"
-          subtitle="Challenge a decision if you believe it was incorrect."
-        />
-
-        <Card>
-          <Text style={styles.cardTitle}>Who can appeal?</Text>
-          <Text style={styles.bodyText}>
-            This prototype allows the original reporter to appeal a decision
-            on their submission. A production system should also provide an
-            appropriate correction or reconsideration mechanism for people
-            affected by a safety signal, where feasible and safe.
-          </Text>
-          <Text style={styles.bodyText}>
-            The system must not automatically contact the subject of a report
-            or expose the reporter.
-          </Text>
-        </Card>
-
-        <Text style={styles.label}>Select an eligible incident</Text>
-
-        <View style={styles.chips}>
-          {eligible.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              onPress={() => setAppealIncidentId(item.id)}
-              style={[
-                styles.chip,
-                appealIncidentId === item.id && styles.selectedChip,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  appealIncidentId === item.id && styles.selectedChipText,
-                ]}
-              >
-                {item.id}
-              </Text>
-            </TouchableOpacity>
-          ))}
         </View>
 
-        {eligible.length === 0 && (
-          <Text style={styles.helperText}>
-            You currently have no incidents eligible for appeal.
-          </Text>
-        )}
+        <View style={styles.statGrid}>
+          <View style={styles.statCard}>
+            <Text style={styles.statNumber}>{incidents.length}</Text>
+            <Text style={styles.statLabel}>
+              Reports submitted (this device)
+            </Text>
+          </View>
 
-        <Field
-          label="Appeal reason"
-          value={appealReason}
-          onChangeText={setAppealReason}
-          placeholder="Explain what was overlooked or misunderstood."
-          multiline
+          <View style={styles.statCard}>
+            <Text style={styles.statNumber}>{reviewed.length}</Text>
+            <Text style={styles.statLabel}>
+              Reports with a review outcome
+            </Text>
+          </View>
+
+          <View style={styles.statCard}>
+            <Text style={styles.statNumber}>{validated.length}</Text>
+            <Text style={styles.statLabel}>Validated incidents</Text>
+          </View>
+
+          <View style={styles.statCard}>
+            <Text style={styles.statNumber}>{appeals.length}</Text>
+            <Text style={styles.statLabel}>Appeals created</Text>
+          </View>
+        </View>
+
+        <SectionTitle
+          title="Reported harm categories"
+          subtitle="Aggregated local prototype counts; not population-level statistics."
         />
 
-        <Card>
-          <Text style={styles.cardTitle}>
-            Additional appeal evidence (optional)
-          </Text>
-
-          <Button
-            title="Choose appeal evidence"
-            secondary
-            onPress={() => pickEvidence(true)}
-          />
-
-          {appealEvidence.map((file, index) => (
-            <Text key={`${file.name}-${index}`} style={styles.successText}>
-              ✓ {file.name}
+        {Object.keys(categories).length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>
+              No community statistics yet
             </Text>
-          ))}
-        </Card>
-
-        <Button
-          title="Submit appeal"
-          onPress={submitAppeal}
-          disabled={!eligible.length}
-        />
-
-        <Text style={styles.sectionTitle}>Your appeals</Text>
-
-        {myAppeals.length === 0 ? (
-          <Card>
-            <Text style={styles.bodyText}>
-              You have not submitted an appeal.
+            <Text style={styles.emptyBody}>
+              As reports are added in this prototype, category totals will
+              appear here without naming people.
             </Text>
-          </Card>
+          </View>
         ) : (
-          myAppeals.map((item) => (
-            <Card key={item.id}>
-              <Text style={styles.cardTitle}>{item.id}</Text>
-              <Text style={styles.bodyText}>
-                Incident: {item.incidentId}
-              </Text>
-              <Text style={styles.bodyText}>
-                Reason: {item.reason}
-              </Text>
-              <Text style={styles.bodyText}>
-                Status: {item.status}
-              </Text>
-              {item.outcome && (
-                <Text style={styles.bodyText}>
-                  Outcome: {item.outcome}
-                </Text>
-              )}
-            </Card>
+          Object.entries(categories).map(([category, count]) => (
+            <View key={category} style={styles.categoryBar}>
+              <Text style={styles.detailText}>{category}</Text>
+              <Text style={styles.categoryCount}>{count}</Text>
+            </View>
           ))
         )}
-      </ScrollView>
+
+        <SectionTitle title="Community safety principles" />
+
+        <View style={styles.bulletList}>
+          <Text style={styles.bullet}>
+            • No public lists of alleged offenders or accused individuals.
+          </Text>
+          <Text style={styles.bullet}>
+            • No names, photos, addresses, phone numbers, or private account details.
+          </Text>
+          <Text style={styles.bullet}>
+            • No private messages or unredacted evidence screenshots.
+          </Text>
+          <Text style={styles.bullet}>
+            • Small-group statistics must be checked for re-identification risk before publication.
+          </Text>
+        </View>
+
+        <Text style={styles.disclaimer}>
+          Prototype notice: all figures shown here are generated from local app
+          state on this device and are not published or shared with other users.
+        </Text>
+      </>
     );
   };
 
-  // ====================================================
-  // ACCOUNT SCREEN
-  // ====================================================
-
-  const AccountScreen = () => (
-    <ScrollView contentContainerStyle={styles.screen}>
-      <Header
-        title="My account"
-        subtitle="Your Kaleziah profile and settings."
+  const renderAccount = () => (
+    <>
+      <SectionTitle
+        title="Account"
+        subtitle="Manage your prototype session and access."
       />
 
-      <Card>
-        <Text style={styles.cardTitle}>{currentUser?.name}</Text>
-        <Text style={styles.bodyText}>{currentUser?.email}</Text>
+      <View style={styles.profilePanel}>
+        <View style={styles.avatarLarge}>
+          <Text style={styles.avatarLargeText}>
+            {user ? user.name.slice(0, 1).toUpperCase() : 'G'}
+          </Text>
+        </View>
+
+        <View style={{ flex: 1 }}>
+          <Text style={styles.profileName}>
+            {user?.name || 'Guest visitor'}
+          </Text>
+          <Text style={styles.profileEmail}>
+            {user?.email || 'Browsing without an account'}
+          </Text>
+          <StatusPill status={user ? 'Signed in' : 'Guest'} />
+        </View>
+      </View>
+
+      {!user ? (
+        <>
+          <Text style={styles.helperText}>
+            Sign in to submit incidents, view your Incident Cards, and use
+            member-only features.
+          </Text>
+
+          <AppButton title="Log in" onPress={openLogin} />
+
+          <AppButton
+            title="Create an account"
+            onPress={openRegister}
+            secondary
+            style={{ marginTop: 10 }}
+          />
+        </>
+      ) : (
+        <AppButton title="Sign out" onPress={signOut} secondary />
+      )}
+
+      <View style={styles.panel}>
+        <Text style={styles.panelTitle}>Moderator demo access</Text>
+
         <Text style={styles.helperText}>
-          Internal member reference: {currentUser?.id}
+          This switch is only for demonstrating the frontend review dashboard.
+          It is not real role-based security and must be replaced by backend permissions.
         </Text>
-      </Card>
-
-      <Card>
-        <Text style={styles.cardTitle}>Fayda verification</Text>
-        <Text style={styles.bodyText}>
-          Fayda is not connected. Do not enter FAN or FIN. A future approved
-          integration must use an official authentication flow and return
-          only the minimum required information.
-        </Text>
-      </Card>
-
-      <Card>
-        <Text style={styles.cardTitle}>Demo moderator workspace</Text>
-        <Text style={styles.bodyText}>
-          Enable this only to demonstrate the review dashboard. This switch
-          does not provide real security or moderator authorization.
-        </Text>
-
-        <Button
-          title={
-            demoModerator
-              ? 'Disable demo moderator'
-              : 'Enable demo moderator'
-          }
-          secondary
-          onPress={() => {
-            setDemoModerator((previous) => !previous);
-            notify(
-              'Demo mode',
-              'This is a local demonstration role only. Real moderator permissions must be controlled by the backend.'
-            );
-          }}
-        />
-
-        <Status value={demoModerator ? 'Demo moderator active' : 'Member'} />
-      </Card>
-
-      <Card>
-        <Text style={styles.cardTitle}>Prototype limitations</Text>
-        <Text style={styles.bodyText}>
-          Accounts, reports, appeals, evidence references and decisions are
-          stored in local app state. They reset when the app session restarts.
-          Evidence is selected locally, not uploaded. There is no live AI,
-          database, real moderator authentication, cross-user synchronization
-          or social media integration.
-        </Text>
-      </Card>
-
-      <Button title="Log out" danger onPress={logout} />
-    </ScrollView>
-  );
-
-  // ====================================================
-  // SCREEN ROUTING
-  // ====================================================
-
-  if (screen === 'welcome') {
-    return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
-        <WelcomeScreen />
-      </SafeAreaView>
-    );
-  }
-
-  if (screen === 'signup') {
-    return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
-        <SignupScreen />
-      </SafeAreaView>
-    );
-  }
-
-  if (screen === 'login') {
-    return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
-        <LoginScreen />
-      </SafeAreaView>
-    );
-  }
-
-  if (!currentUser && !isGuest) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <WelcomeScreen />
-      </SafeAreaView>
-    );
-  }
-
-  const screens = {
-    home: HomeScreen,
-    report: ReportScreen,
-    incidents: IncidentsScreen,
-    incidentdetail: IncidentDetailScreen,
-    review: ReviewScreen,
-    shield: ShieldScreen,
-    wall: WallScreen,
-    appeals: AppealsScreen,
-    account: AccountScreen,
-  };
-
-  const CurrentScreen = screens[screen] || HomeScreen;
-
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor="#FFFFFF"
-      />
-
-      <View style={styles.topBar}>
-        <Text style={styles.topLogo}>Kaleziah 💜</Text>
 
         <TouchableOpacity
           onPress={() => {
-            if (currentUser) {
-              navigate('account');
-            } else {
-              notify(
-                'Guest mode',
-                'Create an account to access personal features.'
-              );
+            if (!user) {
+              setPendingTab('account');
+              setLoginPrompt(true);
+              return;
             }
+
+            setIsDemoModerator((value) => !value);
           }}
+          style={styles.toggleRow}
         >
-          <Text style={styles.topAction}>
-            {currentUser ? 'Account' : 'Guest'}
+          <Text style={styles.detailText}>
+            Enable demo moderator mode
           </Text>
-        </TouchableOpacity>
-      </View>
 
-      <View style={styles.content}>
-        <CurrentScreen />
-      </View>
-
-      <View style={styles.bottomNav}>
-        {['Home', 'Report', 'Incidents', 'Shield', 'Wall'].map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={styles.navItem}
-            onPress={() => goTab(tab)}
+          <View
+            style={[
+              styles.toggle,
+              isDemoModerator && styles.toggleOn,
+            ]}
           >
-            <Text
+            <View
               style={[
-                styles.navText,
-                activeTab === tab && styles.activeNavText,
+                styles.toggleKnob,
+                isDemoModerator && styles.toggleKnobOn,
               ]}
-            >
-              {tab}
-            </Text>
-          </TouchableOpacity>
-        ))}
+            />
+          </View>
+        </TouchableOpacity>
+
+        {isDemoModerator && (
+          <AppButton
+            title="Open moderator review dashboard"
+            onPress={() => setActiveTab('moderator')}
+            style={{ marginTop: 12 }}
+          />
+        )}
       </View>
 
-      {currentUser && (
-        <View style={styles.extraNav}>
-          <TouchableOpacity onPress={() => goTab('Appeals')}>
-            <Text style={styles.extraNavText}>Appeals</Text>
+      <View style={styles.noteBox}>
+        <Text style={styles.noteTitle}>Prototype limitations</Text>
+        <Text style={styles.noteText}>
+          Accounts, reports, appeals, and evidence selections are stored only
+          in temporary app state. Refreshing or restarting may erase them.
+          No real backend, file upload, AI assessment, Fayda verification,
+          or social-media blocking is connected.
+        </Text>
+      </View>
+    </>
+  );
+
+  const renderModerator = () => {
+    if (!isDemoModerator || !user) {
+      return (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Moderator access is off</Text>
+          <AppButton
+            title="Back to account"
+            onPress={() => setActiveTab('account')}
+          />
+        </View>
+      );
+    }
+
+    const queue = incidents.filter((item) =>
+      [
+        'Pending Review',
+        'Under Review',
+        'Needs Context',
+        'Escalated',
+      ].includes(item.status)
+    );
+
+    const pendingAppeals = appeals.filter(
+      (item) => item.status === 'Pending Review'
+    );
+
+    return (
+      <>
+        <SectionTitle
+          title="Moderator review dashboard"
+          subtitle="Demo-only review queue. Reviewers must not handle their own reports."
+        />
+
+        <View style={styles.infoBox}>
+          <Text style={styles.infoTitle}>Review responsibly</Text>
+          <Text style={styles.infoBody}>
+            Examine evidence and context, record a clear reason, and escalate
+            when senior review is needed. AI assessment is not connected in
+            this prototype.
+          </Text>
+        </View>
+
+        <Text style={styles.fieldLabel}>
+          Incident queue · {queue.length}
+        </Text>
+
+        {queue.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>
+              The review queue is empty
+            </Text>
+            <Text style={styles.emptyBody}>
+              Submitted incidents will appear here.
+            </Text>
+          </View>
+        ) : (
+          queue.map((incident) => (
+            <View key={incident.id} style={styles.moderatorCard}>
+              <IncidentCard
+                incident={incident}
+                compact
+                onPress={() => openIncident(incident)}
+              />
+
+              {incident.reporterId === user.id ? (
+                <Text style={styles.warningText}>
+                  Conflict of interest: you submitted this report and cannot review it.
+                </Text>
+              ) : (
+                <>
+                  {['Pending Review', 'Needs Context', 'Appealed'].includes(
+                    incident.status
+                  ) && (
+                    <AppButton
+                      title={
+                        incident.status === 'Appealed'
+                          ? 'Start reconsideration'
+                          : 'Assign to me'
+                      }
+                      onPress={() => assignForReview(incident)}
+                      small
+                    />
+                  )}
+
+                  {[
+                    'Under Review',
+                    'Escalated',
+                    'Reconsideration',
+                  ].includes(incident.status) && (
+                    <>
+                      <Field
+                        label="Decision reason"
+                        value={decisionReason}
+                        onChangeText={setDecisionReason}
+                        multiline
+                        placeholder="Explain the evidence and policy basis..."
+                      />
+
+                      <View style={styles.chipRow}>
+                        {(
+                          incident.status === 'Under Review'
+                            ? [
+                                'Validated',
+                                'Rejected',
+                                'Needs Context',
+                                'Escalated',
+                              ]
+                            : [
+                                'Validated',
+                                'Rejected',
+                                'Needs Context',
+                              ]
+                        ).map((status) => (
+                          <Chip
+                            key={status}
+                            label={status}
+                            selected={decisionTarget === status}
+                            onPress={() => setDecisionTarget(status)}
+                            compact
+                          />
+                        ))}
+                      </View>
+
+                      <AppButton
+                        title={`Record decision: ${decisionTarget}`}
+                        onPress={() =>
+                          makeModerationDecision(incident, decisionTarget)
+                        }
+                        small
+                      />
+                    </>
+                  )}
+                </>
+              )}
+            </View>
+          ))
+        )}
+
+        <SectionTitle
+          title="Appeals queue"
+          subtitle={`${pendingAppeals.length} appeal(s) awaiting review`}
+        />
+
+        {pendingAppeals.length === 0 ? (
+          <Text style={styles.helperText}>No pending appeals.</Text>
+        ) : (
+          pendingAppeals.map((appeal) => {
+            const incident = incidents.find(
+              (item) => item.id === appeal.incidentId
+            );
+
+            return (
+              <View key={appeal.id} style={styles.panel}>
+                <Text style={styles.cardEyebrow}>
+                  {appeal.id} · {appeal.incidentId}
+                </Text>
+
+                <Text style={styles.detailText}>{appeal.reason}</Text>
+
+                {incident?.reporterId === user.id ? (
+                  <Text style={styles.warningText}>
+                    You cannot review your own report's appeal.
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={styles.fieldLabel}>Appeal outcome</Text>
+
+                    <View style={styles.chipRow}>
+                      {[
+                        { key: 'upheld', label: 'Uphold original' },
+                        { key: 'modified', label: 'Modify decision' },
+                        { key: 'withdraw', label: 'Withdraw validation' },
+                        { key: 'context', label: 'Request context' },
+                        { key: 'expired', label: 'Expire signal' },
+                      ].map((item) => (
+                        <Chip
+                          key={item.key}
+                          label={item.label}
+                          selected={appealOutcome === item.key}
+                          onPress={() => setAppealOutcome(item.key)}
+                          compact
+                        />
+                      ))}
+                    </View>
+
+                    {appealOutcome === 'modified' && (
+                      <View style={styles.chipRow}>
+                        {[
+                          'Validated',
+                          'Rejected',
+                          'Needs Context',
+                        ].map((status) => (
+                          <Chip
+                            key={status}
+                            label={status}
+                            selected={modifiedAppealStatus === status}
+                            onPress={() =>
+                              setModifiedAppealStatus(status)
+                            }
+                            compact
+                          />
+                        ))}
+                      </View>
+                    )}
+
+                    <Field
+                      label="Review reason"
+                      value={decisionReason}
+                      onChangeText={setDecisionReason}
+                      multiline
+                      placeholder="Explain the appeal outcome..."
+                    />
+
+                    <AppButton
+                      title="Resolve appeal"
+                      onPress={() => decideAppeal(appeal)}
+                      small
+                    />
+                  </>
+                )}
+              </View>
+            );
+          })
+        )}
+      </>
+    );
+  };
+
+  const renderCurrentScreen = () => {
+    switch (activeTab) {
+      case 'home':
+        return renderHome();
+      case 'report':
+        return renderReport();
+      case 'incidents':
+        return renderIncidents();
+      case 'incidentDetail':
+        return renderIncidentDetail();
+      case 'shield':
+        return renderShield();
+      case 'wall':
+        return renderWall();
+      case 'account':
+        return renderAccount();
+      case 'moderator':
+        return renderModerator();
+      default:
+        return renderHome();
+    }
+  };
+
+  if (authScreen) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <StatusBar barStyle="dark-content" />
+
+        <ScrollView
+          contentContainerStyle={styles.authContainer}
+          keyboardShouldPersistTaps="handled"
+        >
+          <TouchableOpacity onPress={() => setAuthScreen(null)}>
+            <Text style={styles.backLink}>← Back to app</Text>
           </TouchableOpacity>
 
-          {isModerator && (
-            <TouchableOpacity onPress={() => goTab('Review')}>
-              <Text style={styles.extraNavText}>Moderator review</Text>
-            </TouchableOpacity>
+          <Text style={styles.authBrand}>
+            Kaleziah <Text style={styles.brandAccent}>— Her Voice</Text>
+          </Text>
+
+          <Text style={styles.authTitle}>
+            {authScreen === 'register'
+              ? 'Create your account'
+              : 'Welcome back'}
+          </Text>
+
+          <Text style={styles.authSubtitle}>
+            {authScreen === 'register'
+              ? 'Join a community working toward safer online spaces.'
+              : 'Log in to continue to your member features.'}
+          </Text>
+
+          {authScreen === 'register' && (
+            <Field
+              label="Your name"
+              value={authName}
+              onChangeText={setAuthName}
+              placeholder="Enter your name"
+            />
           )}
 
-          <TouchableOpacity onPress={logout}>
-            <Text style={styles.extraNavText}>Log out</Text>
+          <Field
+            label="Email"
+            value={authEmail}
+            onChangeText={setAuthEmail}
+            placeholder="you@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+
+          <Field
+            label="Password"
+            value={authPassword}
+            onChangeText={setAuthPassword}
+            placeholder="Enter a password"
+            autoCapitalize="none"
+          />
+
+          <AppButton
+            title={authScreen === 'register' ? 'Create account' : 'Log in'}
+            onPress={completeAuth}
+            style={{ marginTop: 14 }}
+          />
+
+          <TouchableOpacity
+            onPress={() =>
+              setAuthScreen(
+                authScreen === 'register' ? 'login' : 'register'
+              )
+            }
+            style={{ marginTop: 18 }}
+          >
+            <Text style={styles.authSwitch}>
+              {authScreen === 'register'
+                ? 'Already have an account? Log in'
+                : "Don't have an account? Create one"}
+            </Text>
           </TouchableOpacity>
+
+          <Text style={styles.disclaimer}>
+            Demo authentication only. No real account is created and no
+            credentials are sent to a server.
+          </Text>
+        </ScrollView>
+
+        <Modal
+          visible={!!notice}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setNotice(null)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>{notice?.title}</Text>
+              <Text style={styles.modalBody}>{notice?.message}</Text>
+
+              <AppButton
+                title="OK"
+                onPress={() => {
+                  const action = notice?.action;
+                  setNotice(null);
+                  if (action) action();
+                }}
+              />
+            </View>
+          </View>
+        </Modal>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar barStyle="dark-content" />
+
+      {renderHeader()}
+
+      <ScrollView
+        contentContainerStyle={styles.pageContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {renderCurrentScreen()}
+      </ScrollView>
+
+      {renderBottomNav()}
+
+      {/* Guest access prompt */}
+      <Modal
+        visible={loginPrompt}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLoginPrompt(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalIcon}>
+              <Text style={styles.modalIconText}>🔒</Text>
+            </View>
+
+            <Text style={styles.modalTitle}>
+              {pendingTab === 'report'
+                ? 'Log in to submit an incident'
+                : 'Log in to view your incidents'}
+            </Text>
+
+            <Text style={styles.modalBody}>
+              {pendingTab === 'report'
+                ? 'Incident submissions are linked to a member account so you can follow review updates and appeals.'
+                : 'Your Incident Cards are private and only available after you sign in.'}
+            </Text>
+
+            <AppButton title="Log in" onPress={openLogin} />
+
+            <AppButton
+              title="Create an account"
+              onPress={openRegister}
+              secondary
+              style={{ marginTop: 9 }}
+            />
+
+            <TouchableOpacity
+              onPress={() => {
+                setLoginPrompt(false);
+                setPendingTab(null);
+              }}
+              style={styles.modalCancel}
+            >
+              <Text style={styles.modalCancelText}>
+                Continue as guest
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      )}
+      </Modal>
+
+      <Modal
+        visible={!!notice}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNotice(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{notice?.title}</Text>
+            <Text style={styles.modalBody}>{notice?.message}</Text>
+
+            <AppButton
+              title="OK"
+              onPress={() => {
+                const action = notice?.action;
+                setNotice(null);
+                if (action) action();
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
-// ======================================================
-// STYLES
-// ======================================================
-
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  content: {
-    flex: 1,
-  },
-  screen: {
-    padding: 18,
-    paddingBottom: 35,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 25,
-  },
-  logo: {
-    width: 82,
-    height: 82,
-    borderRadius: 45,
-    backgroundColor: PURPLE,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  logoText: {
-    fontSize: 42,
-    color: '#FFFFFF',
-    fontWeight: 'bold',
-  },
-  appName: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: PURPLE,
-  },
-  tagline: {
-    fontSize: 13,
-    color: GREY,
-    textAlign: 'center',
-    marginTop: 8,
-  },
-  welcomeText: {
-    fontSize: 15,
-    lineHeight: 23,
-    color: DARK,
-    textAlign: 'center',
-    marginVertical: 25,
+    backgroundColor: BG,
   },
   header: {
-    marginBottom: 22,
-  },
-  headerTitle: {
-    fontSize: 25,
-    fontWeight: 'bold',
-    color: DARK,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: GREY,
-    lineHeight: 21,
-    marginTop: 6,
-  },
-  greeting: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: DARK,
-  },
-  muted: {
-    color: GREY,
-    marginTop: 5,
-  },
-  heroTitle: {
-    fontSize: 23,
-    fontWeight: 'bold',
-    color: PURPLE,
-    marginBottom: 9,
-  },
-  sectionTitle: {
-    fontSize: 19,
-    fontWeight: 'bold',
-    color: DARK,
-    marginTop: 15,
-    marginBottom: 12,
-  },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#EAE4EF',
-    borderRadius: 14,
-    padding: 15,
-    marginBottom: 14,
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: DARK,
-    marginBottom: 8,
-  },
-  bodyText: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: '#514B58',
-    marginBottom: 6,
-  },
-  helperText: {
-    color: GREY,
-    fontSize: 11,
-    lineHeight: 17,
-    marginTop: 7,
-  },
-  warningText: {
-    color: RED,
-    fontSize: 12,
-    marginTop: 8,
-  },
-  successText: {
-    color: GREEN,
-    fontSize: 12,
-    marginTop: 8,
-  },
-  field: {
-    marginBottom: 16,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: DARK,
-    marginBottom: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#DDD4E6',
-    borderRadius: 10,
-    padding: 12,
-    fontSize: 14,
-    color: DARK,
-    backgroundColor: '#FFFFFF',
-  },
-  multiline: {
-    height: 105,
-    textAlignVertical: 'top',
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-  chip: {
-    borderWidth: 1,
-    borderColor: '#DCD3E5',
-    borderRadius: 20,
-    paddingVertical: 8,
-    paddingHorizontal: 11,
-    marginBottom: 5,
-  },
-  selectedChip: {
-    backgroundColor: LIGHT,
-    borderColor: PURPLE,
-  },
-  chipText: {
-    color: GREY,
-    fontSize: 12,
-  },
-  selectedChipText: {
-    color: PURPLE,
-    fontWeight: 'bold',
-  },
-  button: {
-    backgroundColor: PURPLE,
-    borderRadius: 10,
-    padding: 13,
-    alignItems: 'center',
-    marginTop: 9,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontWeight: 'bold',
-    fontSize: 13,
-  },
-  secondaryButton: {
-    backgroundColor: LIGHT,
-    borderWidth: 1,
-    borderColor: '#E3D5F0',
-  },
-  secondaryButtonText: {
-    color: PURPLE,
-  },
-  dangerButton: {
-    backgroundColor: RED,
-  },
-  disabledButton: {
-    opacity: 0.45,
-  },
-  status: {
-    alignSelf: 'flex-start',
-    paddingVertical: 5,
-    paddingHorizontal: 9,
-    borderRadius: 20,
-    marginBottom: 7,
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  rowBetween: {
+    minHeight: 68,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    backgroundColor: WHITE,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  brand: {
+    color: DARK,
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  brandAccent: {
+    color: PURPLE,
+  },
+  tagline: {
+    color: MUTED,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  profileButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#EFE7F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileButtonText: {
+    color: PURPLE,
+    fontWeight: '800',
+    fontSize: 16,
+  },
+  pageContent: {
+    padding: 18,
+    paddingBottom: 32,
+    maxWidth: 820,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  hero: {
+    backgroundColor: '#2D1D3E',
+    borderRadius: 22,
+    padding: 22,
+    marginBottom: 20,
+  },
+  heroEyebrow: {
+    color: '#D9C8EA',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
+  heroTitle: {
+    color: WHITE,
+    fontSize: 27,
+    lineHeight: 33,
+    fontWeight: '800',
+    marginTop: 12,
+  },
+  heroBody: {
+    color: '#E5DDED',
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 10,
+  },
+  heroSmall: {
+    padding: 18,
+    backgroundColor: '#2D1D3E',
+    borderRadius: 18,
+    marginBottom: 16,
+  },
+  heroSmallTitle: {
+    color: WHITE,
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  heroSmallBody: {
+    color: '#E5DDED',
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 8,
+  },
+  guestNotice: {
+    padding: 16,
+    backgroundColor: '#F0EAF6',
+    borderRadius: 16,
+    marginBottom: 22,
+    borderWidth: 1,
+    borderColor: '#E2D4EF',
+  },
+  guestNoticeTitle: {
+    color: DARK,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  guestNoticeBody: {
+    color: MUTED,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 4,
+  },
+  sectionTitleWrap: {
+    marginTop: 8,
     marginBottom: 12,
+  },
+  sectionTitle: {
+    color: DARK,
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  sectionSubtitle: {
+    color: MUTED,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 4,
+  },
+  featureGrid: {
+    gap: 10,
+    marginBottom: 20,
+  },
+  featureCard: {
+    backgroundColor: WHITE,
+    borderRadius: 15,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+  },
+  featureNumber: {
+    color: PURPLE,
+    fontWeight: '900',
+    fontSize: 11,
+    letterSpacing: 1,
+  },
+  featureTitle: {
+    color: DARK,
+    fontSize: 16,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  featureBody: {
+    color: MUTED,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 4,
+  },
+  quickActions: {
+    gap: 9,
+    marginBottom: 18,
+  },
+  button: {
+    backgroundColor: PURPLE,
+    paddingVertical: 13,
+    paddingHorizontal: 17,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonSecondary: {
+    backgroundColor: WHITE,
+    borderWidth: 1,
+    borderColor: PURPLE,
+  },
+  buttonDisabled: {
+    backgroundColor: '#D8D0DF',
+    borderColor: '#D8D0DF',
+  },
+  buttonSmall: {
+    paddingVertical: 9,
+    paddingHorizontal: 13,
+    borderRadius: 10,
+  },
+  buttonText: {
+    color: WHITE,
+    fontWeight: '800',
+    fontSize: 14,
+  },
+  buttonTextSecondary: {
+    color: PURPLE,
+  },
+  buttonTextDisabled: {
+    color: '#81788A',
+  },
+  buttonTextSmall: {
+    fontSize: 12,
+  },
+  demoBanner: {
+    backgroundColor: '#FFF5E8',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 16,
+  },
+  demoBannerText: {
+    color: '#85521F',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  infoBox: {
+    backgroundColor: '#F0EAF6',
+    borderRadius: 14,
+    padding: 15,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#E4D9EF',
+  },
+  infoTitle: {
+    color: DARK,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  infoBody: {
+    color: MUTED,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 5,
+  },
+  fieldWrap: {
+    marginTop: 13,
+    marginBottom: 3,
+  },
+  fieldLabel: {
+    color: DARK,
+    fontSize: 12,
+    fontWeight: '800',
+    marginTop: 13,
+    marginBottom: 7,
+  },
+  input: {
+    backgroundColor: WHITE,
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 11,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    color: DARK,
+    fontSize: 14,
+    minHeight: 45,
+  },
+  inputMultiline: {
+    minHeight: 94,
+    textAlignVertical: 'top',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 3,
+    marginBottom: 4,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: WHITE,
+    borderWidth: 1,
+    borderColor: BORDER,
+  },
+  chipSelected: {
+    backgroundColor: '#EFE7F7',
+    borderColor: PURPLE,
+  },
+  chipCompact: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  chipText: {
+    color: MUTED,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  chipTextSelected: {
+    color: PURPLE,
+  },
+  evidenceBox: {
+    padding: 14,
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 14,
+    backgroundColor: WHITE,
+    marginTop: 16,
+  },
+  helperText: {
+    color: MUTED,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 3,
+    marginBottom: 4,
+  },
+  fileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: BORDER,
+    marginTop: 8,
+  },
+  fileName: {
+    color: DARK,
+    fontSize: 12,
+    flex: 1,
+    marginRight: 10,
+  },
+  removeText: {
+    color: '#B13C58',
+    fontSize: 11,
+    fontWeight: '800',
   },
   consentRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginTop: 12,
-    gap: 9,
+    marginTop: 16,
+    gap: 10,
   },
-  consentBox: {
-    fontSize: 21,
-    color: PURPLE,
+  checkbox: {
+    width: 21,
+    height: 21,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#B8A9C5',
+    backgroundColor: WHITE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
   },
-  auditEntry: {
-    borderLeftWidth: 2,
-    borderLeftColor: '#D9C8E8',
-    paddingLeft: 12,
-    marginBottom: 14,
+  checkboxChecked: {
+    backgroundColor: PURPLE,
+    borderColor: PURPLE,
   },
-  statNumber: {
-    color: PURPLE,
-    fontSize: 28,
-    fontWeight: 'bold',
-    marginTop: 6,
+  checkmark: {
+    color: WHITE,
+    fontWeight: '900',
+    fontSize: 13,
   },
-  topBar: {
-    paddingHorizontal: 17,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#EEEAF1',
+  consentText: {
+    color: MUTED,
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 17,
+  },
+  incidentCard: {
+    backgroundColor: WHITE,
+    borderRadius: 15,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: BORDER,
+    marginBottom: 11,
+  },
+  rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
   },
-  topLogo: {
-    fontSize: 18,
-    fontWeight: 'bold',
+  cardEyebrow: {
+    color: PURPLE,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    flexShrink: 1,
+  },
+  incidentHeading: {
+    color: DARK,
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 11,
+  },
+  incidentExcerpt: {
+    color: MUTED,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 6,
+    marginBottom: 12,
+  },
+  cardMeta: {
+    color: '#958B9C',
+    fontSize: 10,
+    flexShrink: 1,
+  },
+  statusPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  status_green: {
+    backgroundColor: '#E6F5EC',
+  },
+  status_grey: {
+    backgroundColor: '#EEEAF0',
+  },
+  status_orange: {
+    backgroundColor: '#FFF0DC',
+  },
+  status_purple: {
+    backgroundColor: '#F0EAF6',
+  },
+  statusText: {
+    fontSize: 9,
+    fontWeight: '900',
+  },
+  statusText_green: {
+    color: '#267447',
+  },
+  statusText_grey: {
+    color: '#766D80',
+  },
+  statusText_orange: {
+    color: '#9A5D14',
+  },
+  statusText_purple: {
     color: PURPLE,
   },
-  topAction: {
+  emptyState: {
+    alignItems: 'center',
+    backgroundColor: WHITE,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: BORDER,
+    padding: 24,
+    marginTop: 8,
+  },
+  emptyIcon: {
     color: PURPLE,
-    fontWeight: 'bold',
+    fontSize: 30,
+    marginBottom: 8,
+  },
+  emptyTitle: {
+    color: DARK,
+    fontWeight: '800',
+    fontSize: 16,
+    textAlign: 'center',
+  },
+  emptyBody: {
+    color: MUTED,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 7,
+  },
+  detailTitle: {
+    color: DARK,
+    fontSize: 22,
+    fontWeight: '900',
+    marginTop: 12,
+  },
+  detailMeta: {
+    color: MUTED,
+    fontSize: 11,
+    marginTop: 5,
+    marginBottom: 14,
+  },
+  detailPanel: {
+    backgroundColor: WHITE,
+    borderRadius: 15,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: BORDER,
+    marginBottom: 18,
+  },
+  detailText: {
+    color: DARK,
+    fontSize: 12,
+    lineHeight: 19,
+    marginBottom: 8,
+  },
+  auditRow: {
+    flexDirection: 'row',
+    gap: 11,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
+  },
+  auditDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: PURPLE,
+    marginTop: 4,
+  },
+  auditTitle: {
+    color: DARK,
+    fontWeight: '800',
     fontSize: 13,
   },
-  profileLink: {
+  auditMeta: {
+    color: MUTED,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  auditNote: {
+    color: MUTED,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 3,
+  },
+  panel: {
+    backgroundColor: WHITE,
+    borderRadius: 15,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: BORDER,
+    marginTop: 15,
+    marginBottom: 10,
+  },
+  panelTitle: {
+    color: DARK,
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 5,
+  },
+  statGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 9,
+    marginBottom: 16,
+  },
+  statCard: {
+    flexGrow: 1,
+    flexBasis: '46%',
+    backgroundColor: WHITE,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: BORDER,
+    padding: 14,
+  },
+  statNumber: {
     color: PURPLE,
-    fontWeight: 'bold',
+    fontSize: 25,
+    fontWeight: '900',
+  },
+  statLabel: {
+    color: MUTED,
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 4,
+  },
+  checkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER,
+  },
+  checkNumber: {
+    color: PURPLE,
+    fontWeight: '900',
+    fontSize: 12,
+    width: 22,
+  },
+  checkRowText: {
+    color: DARK,
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  categoryBar: {
+    backgroundColor: WHITE,
+    padding: 13,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: BORDER,
+    marginBottom: 7,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  categoryCount: {
+    color: PURPLE,
+    fontWeight: '900',
+  },
+  bulletList: {
+    backgroundColor: WHITE,
+    borderRadius: 14,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: BORDER,
+    gap: 9,
+  },
+  bullet: {
+    color: MUTED,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  disclaimer: {
+    color: '#9A91A0',
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  profilePanel: {
+    backgroundColor: WHITE,
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 16,
+    padding: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
+    marginBottom: 17,
+  },
+  avatarLarge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#EFE7F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarLargeText: {
+    color: PURPLE,
+    fontWeight: '900',
+    fontSize: 22,
+  },
+  profileName: {
+    color: DARK,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  profileEmail: {
+    color: MUTED,
+    fontSize: 11,
+    marginTop: 3,
+    marginBottom: 7,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+  },
+  toggle: {
+    width: 43,
+    height: 25,
+    borderRadius: 13,
+    backgroundColor: '#D8D1DE',
+    padding: 3,
+    justifyContent: 'center',
+  },
+  toggleOn: {
+    backgroundColor: PURPLE,
+  },
+  toggleKnob: {
+    width: 19,
+    height: 19,
+    borderRadius: 10,
+    backgroundColor: WHITE,
+  },
+  toggleKnobOn: {
+    alignSelf: 'flex-end',
+  },
+  noteBox: {
+    backgroundColor: '#FFF5E8',
+    borderRadius: 14,
+    padding: 14,
+    marginTop: 16,
+  },
+  noteTitle: {
+    color: '#85521F',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  noteText: {
+    color: '#876C4B',
+    fontSize: 11,
+    lineHeight: 17,
+    marginTop: 5,
+  },
+  moderatorCard: {
+    backgroundColor: '#F1ECF5',
+    borderRadius: 15,
+    padding: 9,
+    marginTop: 10,
+    marginBottom: 7,
+  },
+  warningText: {
+    color: '#A14A27',
+    fontSize: 11,
+    lineHeight: 16,
+    marginHorizontal: 6,
+    marginVertical: 8,
   },
   bottomNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
+    minHeight: 65,
+    backgroundColor: WHITE,
     borderTopWidth: 1,
-    borderTopColor: '#EAE4EF',
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
+    borderTopColor: BORDER,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 4,
+    paddingTop: 5,
+    paddingBottom: 4,
   },
   navItem: {
     alignItems: 'center',
-    paddingHorizontal: 3,
+    justifyContent: 'center',
+    flex: 1,
+    minHeight: 51,
   },
-  navText: {
-    color: GREY,
-    fontSize: 10,
+  navIcon: {
+    fontSize: 19,
+    color: '#9A91A0',
+    fontWeight: '700',
   },
-  activeNavText: {
+  navIconActive: {
     color: PURPLE,
-    fontWeight: 'bold',
   },
-  extraNav: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 9,
-    backgroundColor: LIGHT,
+  navLabel: {
+    color: '#9A91A0',
+    fontSize: 9,
+    marginTop: 2,
+    fontWeight: '700',
   },
-  extraNavText: {
+  navLabelActive: {
     color: PURPLE,
-    fontSize: 11,
-    fontWeight: '600',
+  },
+  navIndicator: {
+    width: 15,
+    height: 3,
+    backgroundColor: PURPLE,
+    borderRadius: 3,
+    marginTop: 3,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(24, 15, 33, 0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 22,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: WHITE,
+    borderRadius: 20,
+    padding: 22,
+  },
+  modalIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#F0EAF6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  modalIconText: {
+    fontSize: 18,
+  },
+  modalTitle: {
+    color: DARK,
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  modalBody: {
+    color: MUTED,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+    marginBottom: 17,
+  },
+  modalCancel: {
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  modalCancelText: {
+    color: MUTED,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  authContainer: {
+    padding: 22,
+    maxWidth: 560,
+    width: '100%',
+    alignSelf: 'center',
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  backLink: {
+    color: PURPLE,
+    fontWeight: '800',
+    marginBottom: 28,
+  },
+  authBrand: {
+    color: DARK,
+    fontSize: 23,
+    fontWeight: '900',
+  },
+  authTitle: {
+    color: DARK,
+    fontSize: 26,
+    fontWeight: '900',
+    marginTop: 28,
+  },
+  authSubtitle: {
+    color: MUTED,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 7,
+    marginBottom: 16,
+  },
+  authSwitch: {
+    color: PURPLE,
+    fontWeight: '800',
+    fontSize: 12,
+    textAlign: 'center',
   },
 });
