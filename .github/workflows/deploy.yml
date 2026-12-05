@@ -32,7 +32,7 @@ jobs:
       - name: Build website
         working-directory: mobile
         run: npx expo export --platform web
-
+    
       - name: Disable Jekyll
         run: touch mobile/dist/.nojekyll
 
