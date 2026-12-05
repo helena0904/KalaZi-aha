@@ -1,3 +1,4 @@
+
 import React, { useMemo, useState } from 'react';
 import {
   Modal,
@@ -18,6 +19,55 @@ const MUTED = '#766D80';
 const BG = '#F7F4FA';
 const BORDER = '#E8E0EF';
 const WHITE = '#FFFFFF';
+
+const PLATFORMS = [
+  'Instagram',
+  'Facebook',
+  'TikTok',
+  'X',
+  'Snapchat',
+  'Telegram',
+  'WhatsApp',
+  'YouTube',
+  'Other',
+];
+
+const PASSWORD_RULES = [
+  {
+    label: 'At least 8 characters',
+    test: (value) => value.length >= 8,
+  },
+  {
+    label: 'One uppercase letter (A–Z)',
+    test: (value) => /[A-Z]/.test(value),
+  },
+  {
+    label: 'One lowercase letter (a–z)',
+    test: (value) => /[a-z]/.test(value),
+  },
+  {
+    label: 'One number (0–9)',
+    test: (value) => /[0-9]/.test(value),
+  },
+  {
+    label: 'One special character (!@#$...)',
+    test: (value) => /[^A-Za-z0-9]/.test(value),
+  },
+];
+
+const isStrongPassword = (password) =>
+  PASSWORD_RULES.every((rule) => rule.test(password));
+
+const isValidGmail = (email) => {
+  const value = email.trim();
+
+  // Gmail-style address: 6–30 characters before @gmail.com.
+  // Dots cannot be consecutive or at the beginning/end.
+  const pattern =
+    /^[a-zA-Z0-9](?:[a-zA-Z0-9.]{4,28}[a-zA-Z0-9])@gmail\.com$/;
+
+  return pattern.test(value) && !value.split('@')[0].includes('..');
+};
 
 const TABS = [
   { key: 'home', label: 'Home', icon: '⌂' },
@@ -110,20 +160,49 @@ function Field({
   multiline = false,
   keyboardType,
   autoCapitalize = 'sentences',
+  helperText,
+  helperTone = 'default',
+  secureTextEntry = false,
+  rightAccessory = null,
 }) {
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder || ''}
-        placeholderTextColor="#A49AAA"
-        multiline={multiline}
-        keyboardType={keyboardType}
-        autoCapitalize={autoCapitalize}
-        style={[styles.input, multiline && styles.inputMultiline]}
-      />
+
+      <View style={styles.inputShell}>
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder || ''}
+          placeholderTextColor="#A49AAA"
+          multiline={multiline}
+          keyboardType={keyboardType}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={!secureTextEntry}
+          secureTextEntry={secureTextEntry}
+          style={[
+            styles.input,
+            multiline && styles.inputMultiline,
+            rightAccessory && styles.inputWithAccessory,
+          ]}
+        />
+
+        {rightAccessory && (
+          <View style={styles.inputAccessory}>{rightAccessory}</View>
+        )}
+      </View>
+
+      {!!helperText && (
+        <Text
+          style={[
+            styles.fieldHelper,
+            helperTone === 'success' && styles.fieldHelperSuccess,
+            helperTone === 'error' && styles.fieldHelperError,
+          ]}
+        >
+          {helperText}
+        </Text>
+      )}
     </View>
   );
 }
@@ -194,7 +273,6 @@ function IncidentCard({ incident, onPress, compact = false }) {
 }
 
 export default function App() {
-  // The prototype opens in guest mode.
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
 
@@ -220,11 +298,15 @@ export default function App() {
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [platformPickerVisible, setPlatformPickerVisible] = useState(false);
 
   const [report, setReport] = useState({
     submissionType: 'Comment',
     content: '',
     platform: '',
+    otherPlatform: '',
     category: 'Harassment',
     language: 'English',
     username: '',
@@ -238,8 +320,7 @@ export default function App() {
   const [consent, setConsent] = useState(false);
 
   const selectedIncident = useMemo(
-    () =>
-      incidents.find((item) => item.id === selectedIncidentId) || null,
+    () => incidents.find((item) => item.id === selectedIncidentId) || null,
     [incidents, selectedIncidentId]
   );
 
@@ -255,8 +336,6 @@ export default function App() {
     setNotice({ title, message, actionLabel, action });
   };
 
-  // IMPORTANT: Guest users receive a login prompt instead
-  // of having the Report or Incidents buttons do nothing.
   const handleTabPress = (tab) => {
     if ((tab === 'report' || tab === 'incidents') && !user) {
       setPendingTab(tab);
@@ -270,46 +349,63 @@ export default function App() {
 
   const openLogin = () => {
     setLoginPrompt(false);
+    setShowPassword(false);
     setAuthScreen('login');
   };
 
   const openRegister = () => {
     setLoginPrompt(false);
+    setShowPassword(false);
     setAuthScreen('register');
   };
 
+  // Both login and registration require a valid Gmail address
+  // and a password that meets the displayed strength rules.
   const completeAuth = () => {
-    if (
-      !authEmail.trim() ||
-      !authPassword.trim() ||
-      (authScreen === 'register' && !authName.trim())
-    ) {
+    if (authScreen === 'register' && !authName.trim()) {
       showNotice(
-        'Missing information',
-        'Please complete the required fields.'
+        'Name required',
+        'Please enter your name before creating an account.'
       );
       return;
     }
 
+    if (!isValidGmail(authEmail)) {
+      showNotice(
+        'Invalid Gmail address',
+        'Please enter a valid Gmail address ending in @gmail.com. Example: name@gmail.com.'
+      );
+      return;
+    }
+
+    if (!isStrongPassword(authPassword)) {
+      showNotice(
+        'Password is not strong enough',
+        'Your password must have at least 8 characters, one uppercase letter, one lowercase letter, one number, and one special character.'
+      );
+      return;
+    }
+
+    const normalizedEmail = authEmail.trim().toLowerCase();
     const displayName =
-      authName.trim() || authEmail.split('@')[0] || 'Member';
+      authName.trim() || normalizedEmail.split('@')[0] || 'Member';
 
     setUser({
       id: makeId('MEMBER'),
       name: displayName,
-      email: authEmail.trim(),
+      email: normalizedEmail,
     });
 
     setIsDemoModerator(false);
     setAuthScreen(null);
 
-    // After authentication, open the screen the guest originally selected.
     setActiveTab(pendingTab || 'home');
     setPendingTab(null);
 
     setAuthName('');
     setAuthEmail('');
     setAuthPassword('');
+    setShowPassword(false);
 
     showNotice(
       'Welcome to Kaleziah',
@@ -374,10 +470,55 @@ export default function App() {
       return;
     }
 
-    if (!report.content.trim() || !report.platform.trim()) {
+    const selectedPlatform =
+      report.platform === 'Other'
+        ? report.otherPlatform.trim()
+        : report.platform.trim();
+
+    if (!report.submissionType) {
       showNotice(
-        'Complete the required fields',
-        'Please add the content or reference and the platform before submitting.'
+        'Submission type required',
+        'Please choose whether the incident concerns a comment, DM, profile, or other content.'
+      );
+      return;
+    }
+
+    if (!report.platform.trim()) {
+      showNotice(
+        'Platform required',
+        'Please select the social media platform where the content appeared.'
+      );
+      return;
+    }
+
+    if (report.platform === 'Other' && !report.otherPlatform.trim()) {
+      showNotice(
+        'Platform name required',
+        'You selected Other. Please enter the name of the platform.'
+      );
+      return;
+    }
+
+    if (!report.username.trim()) {
+      showNotice(
+        'Reported username required',
+        'Please provide the username or handle of the account associated with the reported content.'
+      );
+      return;
+    }
+
+    if (!report.content.trim()) {
+      showNotice(
+        'Submitted content required',
+        'Please describe or paste the harmful content you are reporting.'
+      );
+      return;
+    }
+
+    if (!report.explanation.trim()) {
+      showNotice(
+        'Reason for reporting required',
+        'Please explain why you are reporting this content and what makes it harmful.'
       );
       return;
     }
@@ -397,7 +538,8 @@ export default function App() {
       id: incidentId,
       submissionType: report.submissionType,
       content: report.content.trim(),
-      platform: report.platform.trim(),
+      platform: selectedPlatform,
+      platformSelection: report.platform,
       category: report.category,
       language: report.language,
       username: report.username.trim(),
@@ -436,6 +578,7 @@ export default function App() {
       submissionType: 'Comment',
       content: '',
       platform: '',
+      otherPlatform: '',
       category: 'Harassment',
       language: 'English',
       username: '',
@@ -738,7 +881,6 @@ export default function App() {
       finalStatus = 'Expired';
       outcomeLabel = 'Signal expired';
 
-      // Permitted lifecycle: Reconsideration -> Validated -> Expired.
       transitions.push('Validated', 'Expired');
     }
 
@@ -984,12 +1126,32 @@ export default function App() {
         ))}
       </View>
 
-      <Field
-        label="Platform *"
-        value={report.platform}
-        onChangeText={(v) => updateReport('platform', v)}
-        placeholder="e.g. Instagram, TikTok, Facebook"
-      />
+      <Text style={styles.fieldLabel}>Social media platform *</Text>
+
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onPress={() => setPlatformPickerVisible(true)}
+        style={styles.dropdownButton}
+      >
+        <Text
+          style={[
+            styles.dropdownValue,
+            !report.platform && styles.dropdownPlaceholder,
+          ]}
+        >
+          {report.platform || 'Select a social media platform'}
+        </Text>
+        <Text style={styles.dropdownChevron}>⌄</Text>
+      </TouchableOpacity>
+
+      {report.platform === 'Other' && (
+        <Field
+          label="Enter platform name *"
+          value={report.otherPlatform}
+          onChangeText={(value) => updateReport('otherPlatform', value)}
+          placeholder="Enter the platform name"
+        />
+      )}
 
       <Text style={styles.fieldLabel}>Harm category *</Text>
 
@@ -1029,22 +1191,32 @@ export default function App() {
       <Field
         label="Submitted content or reference *"
         value={report.content}
-        onChangeText={(v) => updateReport('content', v)}
+        onChangeText={(value) => updateReport('content', value)}
         multiline
         placeholder="Describe or paste the harmful content. Avoid adding unrelated personal information."
       />
 
       <Field
-        label="Account name or profile identifier (optional)"
+        label="Reported account username / handle *"
         value={report.username}
-        onChangeText={(v) => updateReport('username', v)}
-        placeholder="Private information for authorized review"
+        onChangeText={(value) => updateReport('username', value)}
+        placeholder="Enter the username or handle of the account"
+        helperText="Required for authorized moderators to identify the account connected to the reported content. This information is private and is not shown on the public Wall."
+      />
+
+      <Field
+        label="Reason for reporting *"
+        value={report.explanation}
+        onChangeText={(value) => updateReport('explanation', value)}
+        multiline
+        placeholder="Explain why you are reporting this content and what makes it harmful."
+        helperText="Please explain what happened and why this content should be reviewed."
       />
 
       <Field
         label="Original content URL (optional)"
         value={report.originalUrl}
-        onChangeText={(v) => updateReport('originalUrl', v)}
+        onChangeText={(value) => updateReport('originalUrl', value)}
         placeholder="https://..."
         autoCapitalize="none"
       />
@@ -1052,24 +1224,16 @@ export default function App() {
       <Field
         label="Relevant date or time (optional)"
         value={report.relevantDate}
-        onChangeText={(v) => updateReport('relevantDate', v)}
+        onChangeText={(value) => updateReport('relevantDate', value)}
         placeholder="When did it happen?"
       />
 
       <Field
         label="Additional context (optional)"
         value={report.context}
-        onChangeText={(v) => updateReport('context', v)}
+        onChangeText={(value) => updateReport('context', value)}
         multiline
         placeholder="What happened before or after this content?"
-      />
-
-      <Field
-        label="Explanation for the moderator (optional)"
-        value={report.explanation}
-        onChangeText={(v) => updateReport('explanation', v)}
-        multiline
-        placeholder="Anything else the reviewer should understand?"
       />
 
       <View style={styles.evidenceBox}>
@@ -1217,15 +1381,14 @@ export default function App() {
           <Text style={styles.fieldLabel}>Platform</Text>
           <Text style={styles.detailText}>{selectedIncident.platform}</Text>
 
+          <Text style={styles.fieldLabel}>Reported account username / handle</Text>
+          <Text style={styles.detailText}>{selectedIncident.username}</Text>
+
+          <Text style={styles.fieldLabel}>Reason for reporting</Text>
+          <Text style={styles.detailText}>{selectedIncident.explanation}</Text>
+
           <Text style={styles.fieldLabel}>Language</Text>
           <Text style={styles.detailText}>{selectedIncident.language}</Text>
-
-          {!!selectedIncident.username && (
-            <>
-              <Text style={styles.fieldLabel}>Account identifier</Text>
-              <Text style={styles.detailText}>{selectedIncident.username}</Text>
-            </>
-          )}
 
           {!!selectedIncident.originalUrl && (
             <>
@@ -1236,19 +1399,19 @@ export default function App() {
             </>
           )}
 
+          {!!selectedIncident.relevantDate && (
+            <>
+              <Text style={styles.fieldLabel}>Relevant date or time</Text>
+              <Text style={styles.detailText}>
+                {selectedIncident.relevantDate}
+              </Text>
+            </>
+          )}
+
           {!!selectedIncident.context && (
             <>
               <Text style={styles.fieldLabel}>Additional context</Text>
               <Text style={styles.detailText}>{selectedIncident.context}</Text>
-            </>
-          )}
-
-          {!!selectedIncident.explanation && (
-            <>
-              <Text style={styles.fieldLabel}>Reporter explanation</Text>
-              <Text style={styles.detailText}>
-                {selectedIncident.explanation}
-              </Text>
             </>
           )}
 
@@ -1286,12 +1449,8 @@ export default function App() {
         />
 
         {(selectedIncident.audit || []).map((item, index) => (
-          <View
-            key={`${item.status}-${index}`}
-            style={styles.auditRow}
-          >
+          <View key={`${item.status}-${index}`} style={styles.auditRow}>
             <View style={styles.auditDot} />
-
             <View style={{ flex: 1 }}>
               <Text style={styles.auditTitle}>{item.status}</Text>
               <Text style={styles.auditMeta}>
@@ -1897,6 +2056,14 @@ export default function App() {
   };
 
   if (authScreen) {
+    const emailIsValid = isValidGmail(authEmail);
+    const gmailHelper =
+      authEmail.trim().length === 0
+        ? 'Use a Gmail address in this format: name@gmail.com.'
+        : emailIsValid
+          ? '✓ Your Gmail address format looks correct.'
+          : 'Enter a valid Gmail address ending in @gmail.com. Example: name@gmail.com.';
+
     return (
       <SafeAreaView style={styles.safeArea}>
         <StatusBar barStyle="dark-content" />
@@ -1927,7 +2094,7 @@ export default function App() {
 
           {authScreen === 'register' && (
             <Field
-              label="Your name"
+              label="Your name *"
               value={authName}
               onChangeText={setAuthName}
               placeholder="Enter your name"
@@ -1935,21 +2102,72 @@ export default function App() {
           )}
 
           <Field
-            label="Email"
+            label="Gmail address *"
             value={authEmail}
             onChangeText={setAuthEmail}
-            placeholder="you@example.com"
+            placeholder="yourname@gmail.com"
             keyboardType="email-address"
             autoCapitalize="none"
+            helperText={gmailHelper}
+            helperTone={
+              authEmail.trim().length === 0
+                ? 'default'
+                : emailIsValid
+                  ? 'success'
+                  : 'error'
+            }
           />
 
           <Field
-            label="Password"
+            label="Password *"
             value={authPassword}
             onChangeText={setAuthPassword}
-            placeholder="Enter a password"
+            placeholder="Create a strong password"
             autoCapitalize="none"
+            secureTextEntry={!showPassword}
+            rightAccessory={
+              <TouchableOpacity
+                onPress={() => setShowPassword((current) => !current)}
+                style={styles.passwordToggle}
+              >
+                <Text style={styles.passwordToggleText}>
+                  {showPassword ? 'Hide' : 'Show'}
+                </Text>
+              </TouchableOpacity>
+            }
           />
+
+          <View style={styles.passwordRulesBox}>
+            <Text style={styles.passwordRulesTitle}>
+              Password requirements
+            </Text>
+
+            {PASSWORD_RULES.map((rule) => {
+              const passed = rule.test(authPassword);
+
+              return (
+                <View key={rule.label} style={styles.passwordRuleRow}>
+                  <Text
+                    style={[
+                      styles.passwordRuleIcon,
+                      passed && styles.passwordRuleIconPassed,
+                    ]}
+                  >
+                    {passed ? '✓' : '○'}
+                  </Text>
+
+                  <Text
+                    style={[
+                      styles.passwordRuleText,
+                      passed && styles.passwordRuleTextPassed,
+                    ]}
+                  >
+                    {rule.label}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
 
           <AppButton
             title={authScreen === 'register' ? 'Create account' : 'Log in'}
@@ -1958,11 +2176,12 @@ export default function App() {
           />
 
           <TouchableOpacity
-            onPress={() =>
+            onPress={() => {
               setAuthScreen(
                 authScreen === 'register' ? 'login' : 'register'
-              )
-            }
+              );
+              setShowPassword(false);
+            }}
             style={{ marginTop: 18 }}
           >
             <Text style={styles.authSwitch}>
@@ -2018,6 +2237,70 @@ export default function App() {
       </ScrollView>
 
       {renderBottomNav()}
+
+      {/* Social media platform dropdown */}
+      <Modal
+        visible={platformPickerVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPlatformPickerVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.platformModalCard}>
+            <Text style={styles.modalTitle}>Choose a platform</Text>
+            <Text style={styles.modalBody}>
+              Select where the reported content appeared.
+            </Text>
+
+            <ScrollView
+              style={styles.platformOptions}
+              keyboardShouldPersistTaps="handled"
+            >
+              {PLATFORMS.map((platform) => (
+                <TouchableOpacity
+                  key={platform}
+                  activeOpacity={0.8}
+                  style={[
+                    styles.platformOption,
+                    report.platform === platform &&
+                      styles.platformOptionSelected,
+                  ]}
+                  onPress={() => {
+                    updateReport('platform', platform);
+
+                    if (platform !== 'Other') {
+                      updateReport('otherPlatform', '');
+                    }
+
+                    setPlatformPickerVisible(false);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.platformOptionText,
+                      report.platform === platform &&
+                        styles.platformOptionTextSelected,
+                    ]}
+                  >
+                    {platform}
+                  </Text>
+
+                  {report.platform === platform && (
+                    <Text style={styles.platformOptionCheck}>✓</Text>
+                  )}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <AppButton
+              title="Cancel"
+              secondary
+              onPress={() => setPlatformPickerVisible(false)}
+              style={{ marginTop: 12 }}
+            />
+          </View>
+        </View>
+      </Modal>
 
       {/* Guest access prompt */}
       <Modal
@@ -2329,6 +2612,10 @@ const styles = StyleSheet.create({
     marginTop: 13,
     marginBottom: 7,
   },
+  inputShell: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
   input: {
     backgroundColor: WHITE,
     borderWidth: 1,
@@ -2340,9 +2627,140 @@ const styles = StyleSheet.create({
     fontSize: 14,
     minHeight: 45,
   },
+  inputWithAccessory: {
+    paddingRight: 76,
+  },
   inputMultiline: {
     minHeight: 94,
     textAlignVertical: 'top',
+  },
+  inputAccessory: {
+    position: 'absolute',
+    right: 10,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  passwordToggle: {
+    paddingHorizontal: 7,
+    paddingVertical: 8,
+  },
+  passwordToggleText: {
+    color: PURPLE,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  fieldHelper: {
+    color: MUTED,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 5,
+  },
+  fieldHelperSuccess: {
+    color: '#267447',
+  },
+  fieldHelperError: {
+    color: '#B13C58',
+  },
+  passwordRulesBox: {
+    backgroundColor: '#F0EAF6',
+    borderWidth: 1,
+    borderColor: '#E4D9EF',
+    borderRadius: 12,
+    padding: 13,
+    marginTop: 13,
+  },
+  passwordRulesTitle: {
+    color: DARK,
+    fontSize: 12,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  passwordRuleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 5,
+  },
+  passwordRuleIcon: {
+    color: '#A49AAA',
+    fontSize: 13,
+    fontWeight: '900',
+    width: 22,
+  },
+  passwordRuleIconPassed: {
+    color: '#267447',
+  },
+  passwordRuleText: {
+    color: MUTED,
+    fontSize: 11,
+  },
+  passwordRuleTextPassed: {
+    color: '#267447',
+    fontWeight: '700',
+  },
+  dropdownButton: {
+    minHeight: 47,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: WHITE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  dropdownValue: {
+    color: DARK,
+    fontSize: 14,
+  },
+  dropdownPlaceholder: {
+    color: '#A49AAA',
+  },
+  dropdownChevron: {
+    color: PURPLE,
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  platformModalCard: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '80%',
+    backgroundColor: WHITE,
+    borderRadius: 20,
+    padding: 20,
+  },
+  platformOptions: {
+    maxHeight: 380,
+  },
+  platformOption: {
+    minHeight: 46,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: BORDER,
+    borderRadius: 10,
+    marginBottom: 7,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  platformOptionSelected: {
+    backgroundColor: '#F0EAF6',
+    borderColor: PURPLE,
+  },
+  platformOptionText: {
+    color: DARK,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  platformOptionTextSelected: {
+    color: PURPLE,
+    fontWeight: '800',
+  },
+  platformOptionCheck: {
+    color: PURPLE,
+    fontWeight: '900',
   },
   chipRow: {
     flexDirection: 'row',
