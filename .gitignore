@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+evaluation-report.json
+evaluation-report.md
+holdout-report.json
+holdout-report.md
