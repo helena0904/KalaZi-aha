@@ -11,3 +11,7 @@ evaluation-report.json
 evaluation-report.md
 holdout-report.json
 holdout-report.md
+.fayda_test_token
+kale-ziha-backend/.env
+kale-ziha-backend/.venv/
+kale-ziha-backend/.fayda_test_token

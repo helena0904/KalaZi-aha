@@ -117,3 +117,17 @@ See [`docs/integration.md`](docs/integration.md) for a backend-to-service reques
 ## Known limitations / remaining work
 
 Rules mode is intentionally narrow and not broad multilingual detection. The configured LLM/model structured-output compatibility has not been live-verified when credentials/model config are absent. Synthetic Amharic/transliteration labels need fluent annotation. Production integration still needs backend authentication/network controls, consent UX and policy, provider-retention review, and human review workflows outside this service. No database, mobile frontend, community voting, model training, or blocking integration is included.
+## Repository overview
+
+A hackathon project focused on technology and community impact. The AI/NLP microservice is documented above; the mobile companion prototype is under `mobile/`, and the backend implementation is under `kale-ziha-backend/`.
+
+## Mobile companion prototype
+
+The mobile app demonstrates filtering over its local sample feed, with per-item reveal,
+quick-flag, and prefilled report handoff. Feed metadata is read-only and minimized for
+handoff. Protection entries are cached locally and remain usable offline.
+
+This repository does not include a browser extension, authorized social-platform
+integration, or Member 3 backend endpoint. The app therefore reports **Offline · Cached**
+instead of claiming a live connection; remote polling and live page scanning require
+those integrations.
