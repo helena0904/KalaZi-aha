@@ -27,7 +27,7 @@
       "favicon": "./assets/favicon.png"
     },
     "experiments": {
-      "baseUrl": "/KalaZ-aha"
+      "baseUrl": "/KalaZi-aha"
     },
     "plugins": ["expo-router", "expo-font"]
   }
