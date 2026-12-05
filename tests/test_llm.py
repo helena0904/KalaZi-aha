@@ -25,6 +25,7 @@ from app.services.llm_provider import (
     ProviderUnavailable,
 )
 from fastapi.testclient import TestClient
+from dotenv import load_dotenv
 
 
 def llm_settings(**updates):
@@ -111,8 +112,79 @@ def test_structured_output_rejects_inconsistent_classification():
 def test_provider_accepts_base_url_with_or_without_chat_completions_suffix():
     base = OpenAICompatibleProvider(llm_settings())
     complete = OpenAICompatibleProvider(llm_settings(llm_base_url="https://llm.invalid/v1/chat/completions"))
+    gemini = OpenAICompatibleProvider(llm_settings(
+        llm_base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        llm_model="gemini-3.8-flash",
+    ))
     assert base.endpoint == "https://llm.invalid/v1/chat/completions"
     assert complete.endpoint == base.endpoint
+    assert gemini.endpoint == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+
+
+def test_provider_uses_exact_bearer_secret_and_does_not_leak_it():
+    captured = {}
+
+    def handler(request):
+        captured["authorization"] = request.headers.get("Authorization")
+        content = response().model_dump(mode="json")
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(content)}}]})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(llm_settings(), client)
+            await provider.classify("synthetic", None, LanguageLabel.EN)
+
+    asyncio.run(run())
+    assert captured["authorization"] == "Bearer synthetic-test-key"
+    assert "synthetic-test-key" not in repr(response())
+
+
+def test_dotenv_configuration_load_order_and_environment_precedence(tmp_path, monkeypatch):
+    env_path = tmp_path / "synthetic.env"
+    env_path.write_text(
+        "APP_ENV=development\nSERVICE_AUTH_REQUIRED=false\nAI_PROVIDER=llm\nLLM_ENABLED=true\n"
+        "LLM_API_KEY=synthetic-file-key\nLLM_MODEL=synthetic-model\n"
+        "LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai\n",
+        encoding="utf-8",
+    )
+    for name in ("APP_ENV", "SERVICE_AUTH_REQUIRED", "AI_PROVIDER", "LLM_ENABLED", "LLM_API_KEY", "LLM_MODEL", "LLM_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    assert load_dotenv(env_path, override=False)
+    from app.core.config import get_settings
+
+    loaded = get_settings(validate_service_auth=False)
+    assert loaded.llm_api_key == "synthetic-file-key"
+    assert loaded.llm_model == "synthetic-model"
+    assert loaded.llm_base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
+
+    monkeypatch.setenv("LLM_API_KEY", "synthetic-process-key")
+    fresh = get_settings(validate_service_auth=False)
+    assert fresh.llm_api_key == "synthetic-process-key"
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected_kind"),
+    [
+        (403, {"error": {"status": "PERMISSION_DENIED", "message": "synthetic denied"}}, "permission_error"),
+        (400, {"error": {"code": "INVALID_ARGUMENT", "message": "Invalid request"}}, "invalid_request"),
+        (400, {"error": {"code": "UNSUPPORTED_RESPONSE_FORMAT", "message": "json_schema is unsupported"}}, "unsupported_schema"),
+        (429, {"error": {"code": "RESOURCE_EXHAUSTED", "message": "busy"}}, "rate_limited"),
+    ],
+)
+def test_http_errors_are_safely_and_specifically_categorized(status, body, expected_kind):
+    def handler(request):
+        return httpx.Response(status, json=body)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(llm_settings(), client)
+            return await provider.classify("synthetic", None, LanguageLabel.EN)
+
+    with pytest.raises(ProviderUnavailable) as caught:
+        asyncio.run(run())
+    assert caught.value.kind == expected_kind
+    assert caught.value.status_code == status
+    assert "synthetic-test-key" not in str(caught.value)
 
 
 def test_context_and_text_are_redacted_before_provider_call():
@@ -203,15 +275,19 @@ def test_malformed_provider_response_falls_back_to_rules():
 
 def test_invalid_credentials_and_missing_configuration_fall_back_without_leaking_details():
     def unauthorized(request):
-        return httpx.Response(401, json={"error": "synthetic unauthorized"})
+        return httpx.Response(401, json={"error": {"code": "UNAUTHENTICATED", "message": "Invalid synthetic-test-key"}})
 
     async def run_unauthorized():
         async with httpx.AsyncClient(transport=httpx.MockTransport(unauthorized)) as client:
             provider = OpenAICompatibleProvider(llm_settings(), client)
             return await provider.classify("synthetic", None, LanguageLabel.EN)
 
-    with pytest.raises(ProviderUnavailable, match="authentication failed"):
+    with pytest.raises(ProviderUnavailable, match="authentication failed") as caught:
         asyncio.run(run_unauthorized())
+    assert caught.value.kind == "authentication_error"
+    assert caught.value.status_code == 401
+    assert caught.value.provider_code == "UNAUTHENTICATED"
+    assert "synthetic-test-key" not in str(caught.value)
 
     no_config = HybridAnalyzer(llm_settings(llm_api_key=None))
     fallback, _ = asyncio.run(no_config.analyze(request(
@@ -229,8 +305,33 @@ def test_http_timeout_is_normalized_to_provider_unavailable():
             provider = OpenAICompatibleProvider(llm_settings(), client)
             return await provider.classify("synthetic", None, LanguageLabel.EN)
 
-    with pytest.raises(ProviderUnavailable):
+    with pytest.raises(ProviderUnavailable) as caught:
         asyncio.run(run())
+    assert caught.value.kind == "timeout"
+    assert caught.value.status_code is None
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected_kind", "expected_code"),
+    [
+        (408, {"error": {"code": "REQUEST_TIMEOUT", "message": "timed out"}}, "timeout", "REQUEST_TIMEOUT"),
+        (503, {"error": {"code": "UNAVAILABLE", "message": "busy"}}, "provider_error", "UNAVAILABLE"),
+    ],
+)
+def test_timeout_and_server_error_statuses_are_preserved(status, body, expected_kind, expected_code):
+    def handler(request):
+        return httpx.Response(status, json=body)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = OpenAICompatibleProvider(llm_settings(), client)
+            return await provider.classify("synthetic", None, LanguageLabel.EN)
+
+    with pytest.raises(ProviderUnavailable) as caught:
+        asyncio.run(run())
+    assert caught.value.kind == expected_kind
+    assert caught.value.status_code == status
+    assert caught.value.provider_code == expected_code
 
 
 def test_provider_refusal_becomes_uncertain_without_claiming_safety():

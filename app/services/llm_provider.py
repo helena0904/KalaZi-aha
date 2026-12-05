@@ -19,9 +19,17 @@ class ProviderError(Exception):
 
 
 class ProviderUnavailable(ProviderError):
-    def __init__(self, message: str, kind: str = "provider_error"):
+    def __init__(
+        self,
+        message: str,
+        kind: str = "provider_error",
+        status_code: int | None = None,
+        provider_code: str | int | None = None,
+    ):
         super().__init__(message)
         self.kind = kind
+        self.status_code = status_code
+        self.provider_code = provider_code
 
 
 class ProviderRefusal(ProviderError):
@@ -89,14 +97,34 @@ class OpenAICompatibleProvider:
                             headers={"Authorization": f"Bearer {self.api_key}"},
                             json=payload,
                         )
-                if response.status_code == 401 or response.status_code == 403:
-                    raise ProviderUnavailable("LLM authentication failed", "authentication_error")
-                if response.status_code == 429 or response.status_code >= 500 or response.status_code == 408:
+                if response.status_code == 408:
+                    if attempt < self.max_retries:
+                        await asyncio.sleep(min(0.15 * (attempt + 1), 0.5))
+                        continue
+                    provider_code, _ = self._provider_error_details(response)
+                    raise ProviderUnavailable("LLM request timed out", "timeout", 408, provider_code) from None
+                if response.status_code == 429 or response.status_code >= 500:
+                    provider_code, _ = self._provider_error_details(response)
                     if attempt < self.max_retries:
                         await asyncio.sleep(min(0.15 * (attempt + 1), 0.5))
                         continue
                     kind = "rate_limited" if response.status_code == 429 else "provider_error"
-                    raise ProviderUnavailable("LLM temporarily unavailable", kind)
+                    raise ProviderUnavailable("LLM temporarily unavailable", kind, response.status_code, provider_code)
+                if response.status_code >= 400:
+                    provider_code, error_message = self._provider_error_details(response)
+                    if response.status_code == 401:
+                        kind = "authentication_error"
+                    elif response.status_code == 403:
+                        kind = "permission_error"
+                    elif response.status_code == 400 and any(
+                        token in f"{provider_code} {error_message}".lower()
+                        for token in ("json_schema", "response_format", "structured output", "schema")
+                    ):
+                        kind = "unsupported_schema"
+                    else:
+                        kind = "invalid_request"
+                    message = "LLM authentication failed" if kind == "authentication_error" else "LLM rejected the request"
+                    raise ProviderUnavailable(message, kind, response.status_code, provider_code)
                 response.raise_for_status()
                 return self._parse_response(response.json())
             except ProviderError:
@@ -116,6 +144,22 @@ class OpenAICompatibleProvider:
             except (ValueError, KeyError, TypeError, ValidationError):
                 raise ProviderMalformedResponse("LLM response was malformed") from None
         raise ProviderUnavailable("LLM unavailable")
+
+    @staticmethod
+    def _provider_error_details(response: httpx.Response) -> tuple[str | int | None, str]:
+        """Extract only small fields needed for classification; never propagate raw bodies."""
+        try:
+            body = response.json()
+        except ValueError:
+            return None, ""
+        error = body.get("error") if isinstance(body, dict) else None
+        if isinstance(error, list):
+            error = error[0] if error else None
+        if isinstance(error, dict):
+            return error.get("status", error.get("code")), str(error.get("message", ""))[:500]
+        if isinstance(body, dict):
+            return body.get("code"), str(body.get("message", ""))[:500]
+        return None, ""
 
     @staticmethod
     def _parse_response(body: object) -> LLMClassification:
