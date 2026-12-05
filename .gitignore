@@ -1,0 +1,14 @@
+
+.env
+.venv/
+.fayda_test_token
+__pycache__/
+*.pyc
+
+.env
+.venv/
+kale-ziha-backend/.env
+kale-ziha-backend/.venv/
+kale-ziha-backend/.fayda_test_token
+__pycache__/
+*.pyc
